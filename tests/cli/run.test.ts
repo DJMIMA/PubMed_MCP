@@ -301,6 +301,35 @@ describe('metadata', () => {
     expect(output.important_legal_notice).toBe(IMPORTANT_LEGAL_NOTICE);
   });
 
+  it('merges missing PMIDs from every batch into errors and names them on stderr', async () => {
+    const pmids = range(250);
+    // Every batch leaves out its first PMID.
+    mockClient.efetch.mockImplementation(async ({ id }: { id: string[] }) => pubmedXml(id.slice(1)));
+
+    const { code, io } = await run(['metadata', ...pmids]);
+
+    expect(code).toBe(0);
+    const output = JSON.parse(io.out);
+    expect(output.count).toBe(248);
+    expect(output.errors.map((e: { pmid: string }) => e.pmid)).toEqual(['1', '201']);
+    expect(io.err).toBe(
+      'pubmed metadata: got 248 of 250 PMIDs; not returned by PubMed: 1, 201 (listed in errors)\n'
+    );
+  });
+
+  it('counts missing PMIDs in the summary written with -o', async () => {
+    mockClient.efetch.mockResolvedValue(pubmedXml(['1']));
+
+    const { code, io } = await run(['metadata', '1', '2', '-o', 'meta.json']);
+
+    expect(code).toBe(0);
+    const written = io.files.get('meta.json') ?? '';
+    expect(io.err).toBe(
+      'pubmed metadata: got 1 of 2 PMIDs; not returned by PubMed: 2 (listed in errors)\n' +
+        `pubmed metadata: 1 of 2 articles; wrote ${Buffer.byteLength(written)} bytes to meta.json\n`
+    );
+  });
+
   it('accepts PMIDs separated by spaces and commas', async () => {
     const { code } = await run(['metadata', '1,2', '3']);
 

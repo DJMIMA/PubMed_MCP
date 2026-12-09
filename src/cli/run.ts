@@ -104,7 +104,8 @@ export async function runCli(
   };
 
   try {
-    const { output, summary } = await command.execute(input, client ?? new NcbiClient());
+    const { output, summary, warning } = await command.execute(input, client ?? new NcbiClient());
+    if (warning) io.stderr(`pubmed ${command.name}: ${warning}\n`);
     const json = `${JSON.stringify(output)}\n`;
     if (typeof outFile === 'string' && outFile !== '-') {
       await io.writeText(outFile, json);

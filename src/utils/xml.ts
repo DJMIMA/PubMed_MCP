@@ -8,6 +8,7 @@
 import { XMLParser } from 'fast-xml-parser';
 import type {
   ArticleAuthor,
+  ArticleBook,
   ArticleCitation,
   ArticleIdentifiers,
   ArticleJournal,
@@ -31,6 +32,7 @@ const ALWAYS_ARRAY_PUBMED = new Set([
   'OtherAbstract',
   'ELocationID',
   'Grant',
+  'AuthorList',
 ]);
 
 const ALWAYS_ARRAY_PMC = new Set([
@@ -142,8 +144,128 @@ export function parsePubmedEfetchXml(xml: string): ParsedPubmedArticle[] {
   const doc = pubmedParser.parse(normalizePubmedXml(xml)) as any;
   const articleSet = doc?.PubmedArticleSet ?? doc;
   const articles: unknown[] = asArray(articleSet?.PubmedArticle);
+  // Books and book chapters (GeneReviews, StatPearls, ...) come as
+  // PubmedBookArticle, after the journal articles of the same response.
+  const books: unknown[] = asArray(articleSet?.PubmedBookArticle);
 
-  return articles.map((articleWrapper) => parsePubmedArticle(articleWrapper));
+  return [
+    ...articles.map((articleWrapper) => parsePubmedArticle(articleWrapper)),
+    ...books.map((bookWrapper) => parsePubmedBookArticle(bookWrapper)),
+  ];
+}
+
+function parseAuthors(authorNodes: unknown[]): ArticleAuthor[] {
+  return authorNodes.map(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (a: any): ArticleAuthor => {
+      const affiliations = asArray(a?.AffiliationInfo)
+        .map((ai: unknown) => extractText((ai as Record<string, unknown>)?.Affiliation))
+        .filter(Boolean);
+      const collectiveName = extractText(a?.CollectiveName);
+      return {
+        last_name: extractText(a?.LastName),
+        fore_name: extractText(a?.ForeName),
+        initials: extractText(a?.Initials),
+        ...(collectiveName ? { collective_name: collectiveName } : {}),
+        ...(affiliations.length > 0 ? { affiliations } : {}),
+      };
+    }
+  );
+}
+
+/** Authors from the AuthorList elements of a node whose Type is `type` ("authors" when absent). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function authorsOfType(node: any, type: 'authors' | 'editors'): ArticleAuthor[] {
+  return asArray(node?.AuthorList)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .filter((list: any) => (list?._Type ?? 'authors') === type)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .flatMap((list: any) => parseAuthors(asArray(list?.Author)));
+}
+
+/** Collect PubMed ArticleId values by IdType from one or more ArticleIdList nodes. */
+function articleIdsByType(...lists: unknown[]): Map<string, string> {
+  const ids = new Map<string, string>();
+  for (const list of lists) {
+    for (const idNode of asArray((list as Record<string, unknown> | undefined)?.ArticleId)) {
+      const idObj = idNode as Record<string, unknown>;
+      const idType = String(idObj['_IdType'] ?? '');
+      const idValue = String(idObj['#text'] ?? idNode ?? '');
+      if (idType && idValue && !ids.has(idType)) ids.set(idType, idValue);
+    }
+  }
+  return ids;
+}
+
+/**
+ * Parse a PubmedBookArticle: a book or a chapter in one, such as a GeneReviews
+ * entry. It has no journal, so journal and citation stay empty and book holds
+ * the book title, publisher, and editors.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function parsePubmedBookArticle(wrapper: any): ParsedPubmedArticle {
+  const doc = wrapper?.BookDocument ?? {};
+  const book = doc?.Book ?? {};
+
+  const ids = articleIdsByType(doc?.ArticleIdList, wrapper?.PubmedBookData?.ArticleIdList);
+  const identifiers: ArticleIdentifiers = {
+    pmid: String(doc?.PMID?.['#text'] ?? doc?.PMID ?? ''),
+  };
+  const doi = ids.get('doi');
+  if (doi) identifiers.doi = doi;
+  const pmcid = ids.get('pmc');
+  if (pmcid) identifiers.pmcid = pmcid;
+
+  const bookTitle = extractText(book?.BookTitle);
+  const chapterTitle = extractText(doc?.ArticleTitle);
+
+  // Chapter authors sit in BookDocument; the authors of a whole book in Book.
+  const chapterAuthors = authorsOfType(doc, 'authors');
+  const authors = chapterAuthors.length > 0 ? chapterAuthors : authorsOfType(book, 'authors');
+
+  const pubDate = book?.PubDate ?? {};
+  const publicationDate: ArticlePublicationDate = {
+    year: extractText(pubDate?.Year) || extractText(pubDate?.MedlineDate)?.slice(0, 4) || '',
+  };
+  const month = extractText(pubDate?.Month);
+  const day = extractText(pubDate?.Day);
+  if (month) publicationDate.month = month;
+  if (day) publicationDate.day = day;
+
+  const bookInfo: ArticleBook = { title: bookTitle, editors: authorsOfType(book, 'editors') };
+  const publisher = extractText(book?.Publisher?.PublisherName);
+  const location = extractText(book?.Publisher?.PublisherLocation);
+  const beginning = extractText(book?.BeginningDate?.Year);
+  const ending = extractText(book?.EndingDate?.Year);
+  const accession = ids.get('bookaccession');
+  if (publisher) bookInfo.publisher = publisher;
+  if (location) bookInfo.publisher_location = location;
+  if (beginning && ending && beginning !== ending) bookInfo.date_range = `${beginning}-${ending}`;
+  if (accession) bookInfo.accession = accession;
+
+  const keywords = asArray(doc?.KeywordList?.Keyword)
+    .map((k: unknown) => extractText(k))
+    .filter(Boolean);
+  const articleTypes = asArray(doc?.PublicationType ?? book?.PublicationType)
+    .map((pt: unknown) => extractText(pt))
+    .filter(Boolean);
+
+  return {
+    identifiers,
+    title: chapterTitle || bookTitle,
+    abstract: parseAbstract(doc?.Abstract),
+    ...(identifiers.doi ? { doi: identifiers.doi } : {}),
+    journal: { title: '', iso_abbreviation: '' },
+    authors,
+    author_count: authors.length,
+    publication_date: publicationDate,
+    keywords,
+    mesh_terms: [],
+    article_types: articleTypes,
+    language: extractText(doc?.Language) || 'eng',
+    citation: {},
+    book: bookInfo,
+  };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -184,23 +306,7 @@ function parsePubmedArticle(wrapper: any): ParsedPubmedArticle {
   };
 
   // Authors
-  const authorList = asArray(article?.AuthorList?.Author);
-  const authors: ArticleAuthor[] = authorList.map(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (a: any): ArticleAuthor => {
-      const affiliations = asArray(a?.AffiliationInfo)
-        .map((ai: unknown) => extractText((ai as Record<string, unknown>)?.Affiliation))
-        .filter(Boolean);
-      const collectiveName = extractText(a?.CollectiveName);
-      return {
-        last_name: extractText(a?.LastName),
-        fore_name: extractText(a?.ForeName),
-        initials: extractText(a?.Initials),
-        ...(collectiveName ? { collective_name: collectiveName } : {}),
-        ...(affiliations.length > 0 ? { affiliations } : {}),
-      };
-    }
-  );
+  const authors = authorsOfType(article, 'authors');
 
   // Publication date
   const pubDateParsed: ArticlePublicationDate = {

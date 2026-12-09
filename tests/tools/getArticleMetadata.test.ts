@@ -4,7 +4,11 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { NcbiClient } from '../../src/pubmed/client.js';
-import { formatCitationText, getArticleMetadata } from '../../src/tools/getArticleMetadata.js';
+import {
+  formatCitationText,
+  getArticleMetadata,
+  MISSING_PMID_ERROR,
+} from '../../src/tools/getArticleMetadata.js';
 import { IMPORTANT_LEGAL_NOTICE, type ParsedPubmedArticle } from '../../src/pubmed/types.js';
 
 const mockEfetch = vi.fn();
@@ -73,6 +77,47 @@ const SAMPLE_XML = `<?xml version="1.0" encoding="UTF-8"?>
   </PubmedArticle>
 </PubmedArticleSet>`;
 
+const BOOK_XML = `<?xml version="1.0"?>
+<PubmedArticleSet>
+  <PubmedBookArticle>
+    <BookDocument>
+      <PMID Version="1">20301572</PMID>
+      <ArticleIdList><ArticleId IdType="bookaccession">NBK1398</ArticleId></ArticleIdList>
+      <Book>
+        <Publisher>
+          <PublisherName>University of Washington, Seattle</PublisherName>
+          <PublisherLocation>Seattle (WA)</PublisherLocation>
+        </Publisher>
+        <BookTitle book="gene">GeneReviews<sup>&#xae;</sup></BookTitle>
+        <PubDate><Year>1993</Year></PubDate>
+        <BeginningDate><Year>1993</Year></BeginningDate>
+        <EndingDate><Year>2026</Year></EndingDate>
+        <AuthorList Type="editors" CompleteYN="Y">
+          <Author ValidYN="Y"><LastName>Adam</LastName><ForeName>Margaret P</ForeName><Initials>MP</Initials></Author>
+          <Author ValidYN="Y"><LastName>Feldman</LastName><ForeName>Jerry</ForeName><Initials>J</Initials></Author>
+        </AuthorList>
+      </Book>
+      <ArticleTitle book="gene" part="bloom">Bloom Syndrome</ArticleTitle>
+      <Language>eng</Language>
+      <AuthorList Type="authors" CompleteYN="Y">
+        <Author ValidYN="Y"><LastName>Langer</LastName><ForeName>Katherine</ForeName><Initials>K</Initials>
+          <AffiliationInfo><Affiliation>Weill Cornell Medicine</Affiliation></AffiliationInfo></Author>
+        <Author ValidYN="Y"><LastName>Cunniff</LastName><ForeName>Christopher M</ForeName><Initials>CM</Initials></Author>
+        <Author ValidYN="Y"><LastName>Kucine</LastName><ForeName>Nicole</ForeName><Initials>N</Initials></Author>
+      </AuthorList>
+      <PublicationType UI="D016454">Review</PublicationType>
+      <Abstract>
+        <AbstractText Label="CLINICAL CHARACTERISTICS">Bloom syndrome is characterized by growth deficiency.</AbstractText>
+        <AbstractText Label="DIAGNOSIS/TESTING">Biallelic BLM variants.</AbstractText>
+      </Abstract>
+      <KeywordList Owner="NLM"><Keyword MajorTopicYN="N">BLM</Keyword></KeywordList>
+    </BookDocument>
+    <PubmedBookData>
+      <ArticleIdList><ArticleId IdType="pubmed">20301572</ArticleId></ArticleIdList>
+    </PubmedBookData>
+  </PubmedBookArticle>
+</PubmedArticleSet>`;
+
 describe('getArticleMetadata', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -85,6 +130,67 @@ describe('getArticleMetadata', () => {
     expect(result.count).toBe(1);
     expect(result.important_legal_notice).toBe(IMPORTANT_LEGAL_NOTICE);
     expect(result.articles).toHaveLength(1);
+    expect(result.errors).toEqual([]);
+  });
+
+  it('lists requested PMIDs that EFetch did not return in errors', async () => {
+    const result = await getArticleMetadata(
+      { pmids: ['99999999', '33526711', '88888888'] },
+      mockClient
+    );
+
+    expect(result.count).toBe(1);
+    expect(result.articles.map((a) => a.identifiers.pmid)).toEqual(['33526711']);
+    expect(result.errors).toEqual([
+      { pmid: '99999999', error: MISSING_PMID_ERROR },
+      { pmid: '88888888', error: MISSING_PMID_ERROR },
+    ]);
+  });
+
+  it('matches a PMID given with leading zeros and reports a duplicate once', async () => {
+    const result = await getArticleMetadata({ pmids: ['033526711', '1', '1'] }, mockClient);
+
+    expect(result.articles.map((a) => a.identifiers.pmid)).toEqual(['33526711']);
+    expect(result.errors.map((e) => e.pmid)).toEqual(['1']);
+  });
+
+  it('returns book chapters, in the order requested', async () => {
+    mockEfetch.mockResolvedValue(
+      BOOK_XML.replace(
+        '<PubmedBookArticle>',
+        SAMPLE_XML.slice(SAMPLE_XML.indexOf('<PubmedArticle>'), SAMPLE_XML.indexOf('</PubmedArticleSet>')) +
+          '<PubmedBookArticle>'
+      )
+    );
+
+    const result = await getArticleMetadata({ pmids: ['20301572', '33526711'] }, mockClient);
+
+    expect(result.articles.map((a) => a.identifiers.pmid)).toEqual(['20301572', '33526711']);
+    expect(result.errors).toEqual([]);
+    const [book] = result.articles;
+    expect(book.title).toBe('Bloom Syndrome');
+    expect(book.book?.title).toBe('GeneReviews®');
+    expect(book.authors[0]).toEqual({ last_name: 'Langer', fore_name: 'Katherine', initials: 'K' });
+  });
+
+  it('applies the authors and include_affiliations options to book records', async () => {
+    mockEfetch.mockResolvedValue(
+      BOOK_XML.replace(
+        '<Initials>MP</Initials>',
+        '<Initials>MP</Initials><AffiliationInfo><Affiliation>UW</Affiliation></AffiliationInfo>'
+      )
+    );
+
+    const trimmed = await getArticleMetadata({ pmids: ['20301572'], authors: 'first' }, mockClient);
+    expect(trimmed.articles[0].authors.map((a) => a.last_name)).toEqual(['Langer']);
+    expect(trimmed.articles[0].author_count).toBe(3);
+    expect(trimmed.articles[0].book?.editors[0].affiliations).toBeUndefined();
+
+    const full = await getArticleMetadata(
+      { pmids: ['20301572'], include_affiliations: true },
+      mockClient
+    );
+    expect(full.articles[0].book?.editors[0].affiliations).toEqual(['UW']);
   });
 
   it('parses article title and abstract', async () => {
@@ -140,14 +246,14 @@ describe('getArticleMetadata', () => {
     });
 
     it('returns every author without affiliations by default', async () => {
-      const { articles } = await getArticleMetadata({ pmids: ['1'] }, mockClient);
+      const { articles } = await getArticleMetadata({ pmids: ['33526711'] }, mockClient);
       expect(lastNames(articles[0].authors)).toEqual(['Jumper', 'Evans', 'Kohli']);
       expect(JSON.stringify(articles[0].authors)).not.toContain('DeepMind');
     });
 
     it('includes affiliations when include_affiliations is true', async () => {
       const { articles } = await getArticleMetadata(
-        { pmids: ['1'], include_affiliations: true },
+        { pmids: ['33526711'], include_affiliations: true },
         mockClient
       );
       expect(articles[0].authors[0].affiliations).toEqual(['DeepMind, London, UK']);
@@ -163,7 +269,7 @@ describe('getArticleMetadata', () => {
            </Author></AuthorList>`
         )
       );
-      const { articles } = await getArticleMetadata({ pmids: ['1'], authors: 'first_last' }, mockClient);
+      const { articles } = await getArticleMetadata({ pmids: ['33526711'], authors: 'first_last' }, mockClient);
       expect(articles[0].authors[1]).toEqual({
         last_name: '',
         fore_name: '',
@@ -173,39 +279,39 @@ describe('getArticleMetadata', () => {
     });
 
     it('returns the first and last author for first_last', async () => {
-      const { articles } = await getArticleMetadata({ pmids: ['1'], authors: 'first_last' }, mockClient);
+      const { articles } = await getArticleMetadata({ pmids: ['33526711'], authors: 'first_last' }, mockClient);
       expect(lastNames(articles[0].authors)).toEqual(['Jumper', 'Kohli']);
       expect(articles[0].author_count).toBe(3);
     });
 
     it('returns a single author once for first_last', async () => {
       mockEfetch.mockResolvedValue(SAMPLE_XML.replace(/<Author ValidYN="Y">\s*<LastName>Evans[\s\S]*?<\/Author>/, ''));
-      const { articles } = await getArticleMetadata({ pmids: ['1'], authors: 'first_last' }, mockClient);
+      const { articles } = await getArticleMetadata({ pmids: ['33526711'], authors: 'first_last' }, mockClient);
       expect(lastNames(articles[0].authors)).toEqual(['Jumper']);
       expect(articles[0].author_count).toBe(1);
     });
 
     it('returns only the first author for first', async () => {
-      const { articles } = await getArticleMetadata({ pmids: ['1'], authors: 'first' }, mockClient);
+      const { articles } = await getArticleMetadata({ pmids: ['33526711'], authors: 'first' }, mockClient);
       expect(lastNames(articles[0].authors)).toEqual(['Jumper']);
       expect(articles[0].author_count).toBe(3);
     });
 
     it('returns no authors for none but keeps the count', async () => {
-      const { articles } = await getArticleMetadata({ pmids: ['1'], authors: 'none' }, mockClient);
+      const { articles } = await getArticleMetadata({ pmids: ['33526711'], authors: 'none' }, mockClient);
       expect(articles[0].authors).toEqual([]);
       expect(articles[0].author_count).toBe(3);
     });
 
     it('leaves out affiliations by default', async () => {
-      const { articles } = await getArticleMetadata({ pmids: ['1'] }, mockClient);
+      const { articles } = await getArticleMetadata({ pmids: ['33526711'] }, mockClient);
       expect(articles[0].authors).toHaveLength(3);
       expect(articles[0].authors[0]).toEqual({ last_name: 'Jumper', fore_name: 'John', initials: 'J' });
     });
 
     it('combines authors and include_affiliations', async () => {
       const { articles } = await getArticleMetadata(
-        { pmids: ['1'], authors: 'first_last', include_affiliations: true },
+        { pmids: ['33526711'], authors: 'first_last', include_affiliations: true },
         mockClient
       );
       expect(articles[0].authors).toEqual([
@@ -326,5 +432,45 @@ describe('citation_text', () => {
     expect(formatCitationText({ ...base, authors: [], author_count: 0 })).toBe(
       'J Things. 2020;12(3):45-67. PMID: 123'
     );
+  });
+
+  it('formats a book chapter with its editors, publisher, and years', async () => {
+    mockEfetch.mockResolvedValue(BOOK_XML);
+    const { articles } = await getArticleMetadata({ pmids: ['20301572'] }, mockClient);
+
+    expect(articles[0].citation_text).toBe(
+      'Langer K, et al. Bloom Syndrome. In: Adam MP, et al, editors. GeneReviews®. ' +
+        'Seattle (WA): University of Washington, Seattle; 1993-2026. PMID: 20301572'
+    );
+  });
+
+  const book: ParsedPubmedArticle = {
+    ...base,
+    title: 'Chapter One.',
+    journal: { title: '', iso_abbreviation: '' },
+    citation: {},
+    book: {
+      title: 'A Book.',
+      publisher: 'Press',
+      editors: [{ last_name: 'Ed', fore_name: 'E', initials: 'E' }],
+    },
+  };
+
+  it('names a single editor and falls back to the publication year', () => {
+    expect(formatCitationText(book)).toBe(
+      'Smith A. Chapter One. In: Ed E, editor. A Book. Press; 2020. PMID: 123'
+    );
+  });
+
+  it('leaves out the editors of a chapter when PubMed lists none', () => {
+    expect(formatCitationText({ ...book, book: { title: 'A Book', editors: [] } })).toBe(
+      'Smith A. Chapter One. In: A Book. 2020. PMID: 123'
+    );
+  });
+
+  it('gives the title once for a whole book', () => {
+    expect(
+      formatCitationText({ ...book, title: 'A Book', book: { title: 'A Book', editors: [] } })
+    ).toBe('Smith A. A Book. 2020. PMID: 123');
   });
 });

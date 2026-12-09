@@ -9,6 +9,7 @@ import { z } from 'zod';
 import type { NcbiClient } from '../pubmed/client.js';
 import type {
   ArticleAuthor,
+  ArticleMetadata,
   GetArticleMetadataResponse,
   ParsedPubmedArticle,
 } from '../pubmed/types.js';
@@ -77,9 +78,20 @@ function withoutAffiliations(author: ArticleAuthor): ArticleAuthor {
   return copy;
 }
 
+/** "Smith J" for one person, "Smith J, et al" when there are more. */
+function leadName(people: ArticleAuthor[], total: number): string {
+  const first = people[0];
+  if (!first) return '';
+  const name = first.collective_name || `${first.last_name} ${first.initials}`.trim();
+  if (!name) return '';
+  return total > 1 ? `${name}, et al` : name;
+}
+
 /**
  * One-line reference for a citation list, built from the article's fields:
  *   Jumper J, et al. Nature. 2021;596(7873):583-589. PMID: 34265844. doi:10.1038/s41586-021-03819-2
+ * A book chapter follows the NLM style for chapters:
+ *   Flanagan M, et al. Bloom Syndrome. In: Adam MP, et al., editors. GeneReviews. Seattle (WA): University of Washington, Seattle; 1993-2026. PMID: 20301572
  * Parts that PubMed does not give (volume, issue, pages, DOI, ...) are left out.
  * The first author comes from the full author list, so the `authors` option
  * does not change it.
@@ -87,28 +99,48 @@ function withoutAffiliations(author: ArticleAuthor): ArticleAuthor {
 export function formatCitationText(article: ParsedPubmedArticle): string {
   const parts: string[] = [];
 
-  const first = article.authors[0];
-  if (first) {
-    const name = first.collective_name || `${first.last_name} ${first.initials}`.trim();
-    if (name) parts.push(article.author_count > 1 ? `${name}, et al` : name);
+  const author = leadName(article.authors, article.author_count);
+  if (author) parts.push(author);
+
+  if (article.book) {
+    const { book } = article;
+    const isChapter = Boolean(article.title) && article.title !== book.title;
+    if (isChapter) {
+      parts.push(article.title);
+      const editors = leadName(book.editors, book.editors.length);
+      const editorNote = editors
+        ? `${editors}, ${book.editors.length > 1 ? 'editors' : 'editor'}`
+        : '';
+      parts.push(`In: ${editorNote ? `${editorNote}. ` : ''}${book.title}`);
+    } else if (book.title) {
+      parts.push(book.title);
+    }
+    const publisher = [book.publisher_location, book.publisher].filter(Boolean).join(': ');
+    const year = book.date_range ?? article.publication_date.year;
+    const imprint = [publisher, year].filter(Boolean).join('; ');
+    if (imprint) parts.push(imprint);
+  } else {
+    const journal = article.journal.iso_abbreviation || article.journal.title;
+    if (journal) parts.push(journal);
+
+    const { volume, issue, pages } = article.citation;
+    const source =
+      article.publication_date.year +
+      (volume || issue ? ';' : '') +
+      (volume ?? '') +
+      (issue ? `(${issue})` : '') +
+      (pages ? `:${pages}` : '');
+    if (source) parts.push(source);
   }
-
-  const journal = article.journal.iso_abbreviation || article.journal.title;
-  if (journal) parts.push(journal);
-
-  const { volume, issue, pages } = article.citation;
-  const source =
-    article.publication_date.year +
-    (volume || issue ? ';' : '') +
-    (volume ?? '') +
-    (issue ? `(${issue})` : '') +
-    (pages ? `:${pages}` : '');
-  if (source) parts.push(source);
 
   parts.push(`PMID: ${article.identifiers.pmid}`);
   const doi = article.identifiers.doi ?? article.doi;
   return parts.map((part) => part.replace(/\.+$/, '')).join('. ') + (doi ? `. doi:${doi}` : '');
 }
+
+/** Error for a requested PMID that EFetch left out of its response. */
+export const MISSING_PMID_ERROR =
+  'PubMed EFetch did not return this PMID; it may not exist or may have been removed from PubMed.';
 
 export async function getArticleMetadata(
   params: GetArticleMetadataParams,
@@ -124,16 +156,35 @@ export async function getArticleMetadata(
   const mode = params.authors ?? 'all';
   const includeAffiliations = params.include_affiliations ?? false;
 
-  const articles = parsePubmedEfetchXml(xml).map((article) => ({
-    ...article,
-    citation_text: formatCitationText(article),
-    authors: selectAuthors(article.authors, mode).map((author) =>
-      includeAffiliations ? author : withoutAffiliations(author)
-    ),
-  }));
+  const withoutAffiliationsIfNeeded = (people: ArticleAuthor[]) =>
+    people.map((person) => (includeAffiliations ? person : withoutAffiliations(person)));
+
+  const byPmid = new Map<string, ArticleMetadata>();
+  for (const article of parsePubmedEfetchXml(xml)) {
+    byPmid.set(article.identifiers.pmid, {
+      ...article,
+      citation_text: formatCitationText(article),
+      authors: withoutAffiliationsIfNeeded(selectAuthors(article.authors, mode)),
+      ...(article.book
+        ? { book: { ...article.book, editors: withoutAffiliationsIfNeeded(article.book.editors) } }
+        : {}),
+    });
+  }
+
+  // Return the articles in the order requested, and name every requested PMID
+  // that EFetch did not return: it leaves out unknown PMIDs without an error.
+  const articles: ArticleMetadata[] = [];
+  const errors: GetArticleMetadataResponse['errors'] = [];
+  for (const pmid of new Set(params.pmids)) {
+    // EFetch answers "0123" with PMID 123.
+    const article = byPmid.get(pmid.replace(/^0+(?=\d)/, ''));
+    if (article) articles.push(article);
+    else errors.push({ pmid, error: MISSING_PMID_ERROR });
+  }
 
   return {
     articles,
+    errors,
     count: articles.length,
     important_legal_notice: IMPORTANT_LEGAL_NOTICE,
   };

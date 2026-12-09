@@ -76,6 +76,19 @@ export interface ArticleCitation {
   pages?: string;
 }
 
+/** Book details for a PubMed record of a book or book chapter (e.g. GeneReviews). */
+export interface ArticleBook {
+  /** Title of the book; `title` holds the chapter title, or this again for a whole book. */
+  title: string;
+  publisher?: string;
+  publisher_location?: string;
+  /** Years the book covers when PubMed gives a range, e.g. "1993-2026" for a living book. */
+  date_range?: string;
+  /** NCBI Bookshelf accession, e.g. "NBK1116". */
+  accession?: string;
+  editors: ArticleAuthor[];
+}
+
 export interface ArticleMetadata {
   identifiers: ArticleIdentifiers;
   title: string;
@@ -91,6 +104,8 @@ export interface ArticleMetadata {
   article_types: string[];
   language: string;
   citation: ArticleCitation;
+  /** Present only for book records; journal and citation are then empty. */
+  book?: ArticleBook;
   /** One-line reference, e.g. "Jumper J, et al. Nature. 2021;596(7873):583-589. PMID: 34265844. doi:10.1038/s41586-021-03819-2". */
   citation_text: string;
 }
@@ -98,8 +113,16 @@ export interface ArticleMetadata {
 /** An article as parsed from PubMed XML, before the tool adds citation_text. */
 export type ParsedPubmedArticle = Omit<ArticleMetadata, 'citation_text'>;
 
+/** A requested PMID that PubMed did not return. */
+export interface ArticleMetadataError {
+  pmid: string;
+  error: string;
+}
+
 export interface GetArticleMetadataResponse {
   articles: ArticleMetadata[];
+  /** One entry per requested PMID missing from articles. */
+  errors: ArticleMetadataError[];
   count: number;
   important_legal_notice: string;
 }
