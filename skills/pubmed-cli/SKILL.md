@@ -38,8 +38,8 @@ Options are the MCP parameters in kebab-case: `--max-results`, `--retstart`, `--
 - related: `.linksets[].linksetdbs[].links[]`; `citing_pmc_articles` gives PMC IDs without the `PMC` prefix
 - citation: `.citations[]` with `.key` and `.pmid` (`""` when not found)
 - convert: `.records[]` with `.pmid`, `.pmcid`, `.doi`, `."requested-id"`, `.errmsg`
-- fulltext: `.articles[]` with `.identifiers.pmcid`, `.title`, `.full_text`; unavailable IDs in `.errors[]`
-- copyright: `.statuses[]` with `.pmid`, `.pmcid`, `.has_full_text`, `.license`, `.is_open_access`
+- fulltext: `.articles[]` with `.identifiers.pmcid`, `.title`, `.full_text` (body only; each table row on its own line, cells separated by ` | `), `.references[]` (one formatted reference each, label first); unavailable IDs in `.errors[]`
+- copyright: `.statuses[]` with `.pmid`, `.pmcid`, `.has_full_text`, `.availability` (`open_access`, `author_manuscript`, `pmc_other`, `pmc_web_only`, `not_in_pmc`, `unknown`), `.license` or `.license_text`, `.is_open_access`
 
 ## Recipes
 
@@ -74,6 +74,8 @@ jq -r '.articles[] | select(.article_types | index("Review")) | .identifiers.pmi
 jq -r '.pmids[]' search.json | pubmed copyright - -o rights.json
 jq -r '.statuses[] | select(.has_full_text) | .pmcid' rights.json | pubmed fulltext - -o full.json
 jq -r '.articles[] | select(.identifiers.pmcid == "PMC8371605") | .full_text' full.json | grep -n -i -C1 'resistance'
+jq -r '.articles[0].full_text' full.json | grep -A 20 '^Table 3'   # a table, row by row
+jq -r '.articles[0].references[]' full.json | grep '^9\.'          # reference 9
 
 # Articles citing a paper, as metadata
 pubmed related 34265844 --link-type citing_pmc_articles -o citing.json

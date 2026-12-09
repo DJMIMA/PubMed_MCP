@@ -11,6 +11,18 @@
 
 - `search_articles` に `include_summaries`（`pubmed search --summaries true`）を追加しました。true にすると、返した各 PMID のタイトル・出版年・雑誌略称を NCBI ESummary から取得し、`summaries` として返します。抄録は含めません。メタデータを取得する前にヒットを絞り込むのに使えます。
 - `get_article_metadata`（`pubmed metadata`）が、各論文の `citation_text` を返すようになりました。`Jumper J, et al. Nature. 2021;596(7873):583-589. PMID: 34265844. doi:10.1038/s41586-021-03819-2` のような1行の書誌情報です。頁や DOI など PubMed にない要素は省きます。`authors` が `none` のときも第一著者を含めます。
+- `get_copyright_status`（`pubmed copyright`）が、`has_full_text` の理由を示す `availability` を返すようになりました。値は `open_access`、`author_manuscript`（NIH Public Access など。Open Access subset にも入っているかは `is_open_access` で分かります）、`pmc_other`、`pmc_web_only`（PMC に収載されているが、出版社が全文のダウンロードを許可していない）、`not_in_pmc`、`unknown` です。ライセンスコードの無い論文では、論文に書かれた利用条件（「This file is available for text mining.」など）を `license_text` で返します。（[#76](https://github.com/DJMIMA/PubMed_MCP/issues/76)）
+
+### 変更
+
+- `get_full_text_article`（`pubmed fulltext`）は、参考文献を `full_text` の末尾ではなく別の配列 `references`（1件1文字列）で返すようになりました。`full_text` を検索しても本文だけがヒットします。参考文献は `.articles[].references[]` で取り出せます。（[#74](https://github.com/DJMIMA/PubMed_MCP/issues/74)）
+- `full_text` に表の中身を含めるようになりました。表の1行を1行に書き、セルを ` | ` で区切ります。複数の列や行にまたがるセルはそれぞれの位置に繰り返して書くので、どの値もその列の見出しの下に並びます。見出し行の後に `---` の行を入れ、表の脚注は表の後に続けます。これまでは、出版社が表を段落の中に置いていると1行の平文に連結され、そうでなければ表題だけになっていました。（[#75](https://github.com/DJMIMA/PubMed_MCP/issues/75)）
+- 参考文献はあるが本文の無い PMC レコードについて、`get_copyright_status` は `has_full_text: false` を返します。`get_full_text_article` はこうした論文を `errors` に入れます。
+
+### 修正
+
+- `get_full_text_article` の参考文献の先頭に `..;():-. ,,,` のような句読点の連なりが入り、その後に区切りの無い要素が続く問題を修正しました。各参考文献は出版社が付けた句読点を元の位置に保ちます（例：`Chiaretti S, Vitale A, Cazzaniga G, et al. Clinico-biological features of …. Haematologica. 2013;98(11):1702-1710. PMID: 23716539 doi: 10.3324/haematol.2012.080432`）。XML に句読点の無い参考文献にも、同じ形式で句読点を付けます。（[#74](https://github.com/DJMIMA/PubMed_MCP/issues/74)）
+- 全文中の数値（表のセルの `0.50` や `1.0` など）が末尾の 0 を失わなくなりました。
 
 ## [1.2.4] - 2026-11-26
 

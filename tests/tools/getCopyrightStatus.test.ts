@@ -82,6 +82,7 @@ describe('getCopyrightStatus', () => {
           pmid: '111',
           pmcid: 'PMC111',
           has_full_text: true,
+          availability: 'open_access',
           license: 'CC BY-NC-ND',
           copyright_statement: '© 2023 The Authors',
           is_open_access: true,
@@ -90,11 +91,13 @@ describe('getCopyrightStatus', () => {
           pmid: '222',
           pmcid: 'PMC222',
           has_full_text: false,
+          availability: 'pmc_web_only',
           is_open_access: false,
         },
         {
           pmid: '333',
           has_full_text: false,
+          availability: 'not_in_pmc',
         },
       ],
       count: 3,
@@ -110,7 +113,9 @@ describe('getCopyrightStatus', () => {
 
     const result = await getCopyrightStatus({ pmids: ['111'] }, mockClient);
 
-    expect(result.statuses).toEqual([{ pmid: '111', pmcid: 'PMC111', has_full_text: false }]);
+    expect(result.statuses).toEqual([
+      { pmid: '111', pmcid: 'PMC111', has_full_text: false, availability: 'unknown' },
+    ]);
   });
 
   it('skips EFetch entirely when no PMID is in PMC', async () => {
@@ -122,7 +127,48 @@ describe('getCopyrightStatus', () => {
     const result = await getCopyrightStatus({ pmids: ['111'] }, mockClient);
 
     expect(mockEfetch).not.toHaveBeenCalled();
-    expect(result.statuses).toEqual([{ pmid: '111', has_full_text: false }]);
+    expect(result.statuses).toEqual([
+      { pmid: '111', has_full_text: false, availability: 'not_in_pmc' },
+    ]);
+  });
+
+  it('tells author manuscripts and other free PMC articles apart from open access', async () => {
+    mockIdConvert.mockResolvedValue({
+      status: 'ok',
+      records: [
+        { pmid: '1', pmcid: 'PMC1', 'requested-id': '1' },
+        { pmid: '2', pmcid: 'PMC2', 'requested-id': '2' },
+        { pmid: '3', pmcid: 'PMC3', 'requested-id': '3' },
+      ],
+    });
+    // Shapes of PMC8381722 (NIH manuscript, not in the OA subset), PMC6168352
+    // (manuscript in the OA subset), and a free article that is neither.
+    const article = (pmcid: string, openAccess: 'yes' | 'no', manuscript: 'yes' | 'no') => `
+      <article>
+        <front><article-meta>
+          <article-id pub-id-type="pmcid">${pmcid}</article-id>
+          <permissions><license><license-p>This file is available for text mining.</license-p></license></permissions>
+          <custom-meta-group>
+            <custom-meta><meta-name>pmc-prop-open-access</meta-name><meta-value>${openAccess}</meta-value></custom-meta>
+            <custom-meta><meta-name>pmc-prop-manuscript</meta-name><meta-value>${manuscript}</meta-value></custom-meta>
+          </custom-meta-group>
+        </article-meta></front>
+        <body><p>Body text.</p></body>
+      </article>`;
+    mockEfetch.mockResolvedValue(
+      articleSet(article('PMC1', 'no', 'yes'), article('PMC2', 'yes', 'yes'), article('PMC3', 'no', 'no'))
+    );
+
+    const result = await getCopyrightStatus({ pmids: ['1', '2', '3'] }, mockClient);
+
+    expect(result.statuses.map((s) => [s.availability, s.is_open_access])).toEqual([
+      ['author_manuscript', false],
+      ['author_manuscript', true],
+      ['pmc_other', false],
+    ]);
+    expect(result.statuses.every((s) => s.has_full_text)).toBe(true);
+    expect(result.statuses[0]).not.toHaveProperty('license');
+    expect(result.statuses[0].license_text).toBe('This file is available for text mining.');
   });
 
   it('fetches in sequential batches of 20 PMCIDs', async () => {

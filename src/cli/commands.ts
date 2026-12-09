@@ -446,14 +446,16 @@ Example:
 const fulltext: Command = {
   name: 'fulltext',
   tool: 'get_full_text_article',
-  description: 'Get the full text of PMC open-access articles',
+  description: 'Get the full text and references of PMC articles',
   options: {},
   help: `Usage: pubmed fulltext <pmcid>... | -
 
-Get the full text of PMC articles as plain text: all sections, figure and
-table captions, and references (same JSON as get_full_text_article). Only the
-PMC Open Access subset is available; other IDs are listed in errors. Lists
-longer than ${MAX_FULL_TEXT_IDS} PMCIDs are fetched in batches and merged.
+Get the full text of PMC articles (same JSON as get_full_text_article).
+full_text holds the body as plain text: all sections, figure captions, and
+tables, one table row per line with cells separated by " | ". references lists
+the references separately. Articles whose publisher does not allow full-text
+download are listed in errors. Lists longer than ${MAX_FULL_TEXT_IDS} PMCIDs are
+fetched in batches and merged.
 
 Each article is typically tens of thousands of characters. Save them with -o
 and pull out only the passages you need. Get PMCIDs from PMIDs with pubmed
@@ -462,6 +464,8 @@ convert, or check which PMIDs have full text with pubmed copyright.
 Example:
   pubmed fulltext PMC8371605 -o full.json
   jq -r '.articles[0].full_text' full.json | grep -n -i 'confidence'
+  jq -r '.articles[0].full_text' full.json | grep -A 20 '^Table 3'
+  jq -r '.articles[0].references[]' full.json | grep '^9\\.'
 `,
   async execute(input, client) {
     const pmcids = await readIds(input, PMCID);
@@ -493,9 +497,23 @@ const copyright: Command = {
   options: {},
   help: `Usage: pubmed copyright <pmid>... | -
 
-Check whether full text can be retrieved (has_full_text), plus the license,
-copyright statement, and PMC open-access status (same JSON as
-get_copyright_status). Lists longer than ${MAX_COPYRIGHT_PMIDS} PMIDs are split into batches.
+Check whether full text can be retrieved (has_full_text) and why
+(availability), plus the license, copyright statement, and PMC open-access
+status (same JSON as get_copyright_status). Lists longer than
+${MAX_COPYRIGHT_PMIDS} PMIDs are split into batches.
+
+availability:
+  open_access        in the PMC Open Access subset; full text available
+  author_manuscript  author manuscript (e.g., NIH Public Access); full text
+                     available; is_open_access tells whether it is also OA
+  pmc_other          free in PMC otherwise; full text available
+  pmc_web_only       in PMC, but the publisher does not allow full-text
+                     download; read it on the PMC website
+  not_in_pmc         not in PMC; only the PubMed abstract
+  unknown            EFetch returned no record for the PMCID
+
+license is the license code (e.g., CC BY). When there is none, license_text
+gives the terms stated in the article, if any.
 
 Example:
   pubmed copyright - < pmids.txt -o rights.json

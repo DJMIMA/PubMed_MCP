@@ -34,8 +34,8 @@
 | `find_related_articles` | ELinkを使って関連文献や他DBへのリンクを検索 |
 | `lookup_article_by_citation` | 雑誌名・年・巻・筆頭著者などの引用情報からPMIDを逆引き |
 | `convert_article_ids` | PMID・PMCID・DOI を相互変換 |
-| `get_full_text_article` | PMC Open Access記事の本文全文をプレーンテキストで取得 |
-| `get_copyright_status` | 全文取得の可否（`has_full_text`）・ライセンス・著作権表示・OAステータスを確認。PMCのEFetchメタデータを使用（旧PMC OA Web Serviceは2026-08-25に廃止） |
+| `get_full_text_article` | PMC記事の本文をプレーンテキストで取得（`full_text`。表は行ごとに改行し、セルは ` \| ` 区切り）。参考文献は別のリスト（`references`）で返す |
+| `get_copyright_status` | 全文取得の可否（`has_full_text`）とその理由（`availability`：`open_access`、`author_manuscript`、`pmc_other`、`pmc_web_only`、`not_in_pmc`、`unknown`）・ライセンス（ライセンスコードが無いときは `license_text`）・著作権表示・OAステータスを確認。PMCのEFetchメタデータを使用（旧PMC OA Web Serviceは2026-08-25に廃止） |
 
 同じツールは、シェルから `pubmed` コマンドとしても実行できます（「[CLI](#cli)」を参照）。
 

@@ -34,8 +34,8 @@
 | `find_related_articles` | Find similar articles and links to other NCBI databases with ELink |
 | `lookup_article_by_citation` | Look up PMIDs from citation data such as journal, year, volume, and first author |
 | `convert_article_ids` | Convert between PMID, PMCID, and DOI |
-| `get_full_text_article` | Get the full body text of PMC Open Access articles as plain text |
-| `get_copyright_status` | Check whether full text is available (`has_full_text`), the license, the copyright statement, and the OA status. Uses PMC EFetch metadata (the old PMC OA Web Service was retired on 2026-08-25) |
+| `get_full_text_article` | Get the body text of PMC articles as plain text (`full_text`; tables one row per line, cells separated by ` \| `) and their references as a separate list (`references`) |
+| `get_copyright_status` | Check whether full text is available (`has_full_text`) and why (`availability`: `open_access`, `author_manuscript`, `pmc_other`, `pmc_web_only`, `not_in_pmc`, `unknown`), the license (or `license_text` when there is no license code), the copyright statement, and the OA status. Uses PMC EFetch metadata (the old PMC OA Web Service was retired on 2026-08-25) |
 
 The same tools are also available from the shell as the `pubmed` command (see [CLI](#cli)).
 

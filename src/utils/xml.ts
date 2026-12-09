@@ -46,6 +46,16 @@ const ALWAYS_ARRAY_PMC = new Set([
   'kwd',
   'abstract',
   'list-item',
+  'table',
+  'thead',
+  'tbody',
+  'tfoot',
+  'tr',
+  'td',
+  'person-group',
+  'name',
+  'string-name',
+  'pub-id',
 ]);
 
 // PubMed titles and abstracts use mixed-content formatting tags. Unwrapping
@@ -115,7 +125,9 @@ const pmcParser = new XMLParser({
   attributeNamePrefix: '_',
   textNodeName: '#text',
   parseAttributeValue: false,
-  parseTagValue: true,
+  // Keep every value as text: table cells such as "0.50" or "1.0" must not
+  // lose their trailing zeros by passing through a number.
+  parseTagValue: false,
   trimValues: true,
   isArray: (name) => ALWAYS_ARRAY_PMC.has(name),
 });
@@ -318,10 +330,10 @@ function parsePmcArticle(article: any): FullTextArticle {
       .join('\n')
   );
 
-  // Full text from body + back
-  const bodyText = body ? extractPmcSectionText(body) : '';
-  const backText = back ? extractPmcBackText(back) : '';
-  const full_text = cleanPmcText([bodyText, backText].filter(Boolean).join('\n\n'));
+  // Body text; references are returned separately so that searching
+  // full_text does not also hit reference titles.
+  const full_text = cleanPmcText(body ? extractPmcSectionText(body) : '');
+  const references = back ? extractPmcReferences(back) : [];
 
   return {
     identifiers,
@@ -329,6 +341,7 @@ function parsePmcArticle(article: any): FullTextArticle {
     abstract,
     ...(doi ? { doi } : {}),
     full_text,
+    ...(references.length > 0 ? { references } : {}),
   };
 }
 
@@ -374,57 +387,252 @@ function extractPmcSectionText(node: any, depth: number = 0): string {
     if (titleText) parts.unshift(titleText);
   }
 
-  // Paragraphs
+  // Paragraphs. Some publishers place figures and tables inside <p>; they are
+  // written on their own lines after the paragraph text.
   const paras = asArray(node.p);
   for (const p of paras) {
-    const pText = extractText(p);
-    if (pText) parts.push(pText);
+    if (p && typeof p === 'object' && !Array.isArray(p)) {
+      const inline = Object.fromEntries(
+        Object.entries(p).filter(([key]) => !BLOCK_KEYS.has(key))
+      );
+      const pText = extractText(inline);
+      if (pText) parts.push(pText);
+      parts.push(...extractPmcFloats(p));
+    } else {
+      const pText = extractText(p);
+      if (pText) parts.push(pText);
+    }
   }
 
-  // Figures
-  const figs = asArray(node.fig);
-  for (const fig of figs) {
-    const label = extractText((fig as Record<string, unknown>)?.label);
-    const caption = extractText((fig as Record<string, unknown>)?.caption);
-    if (label || caption) parts.push([label, caption].filter(Boolean).join(': '));
-  }
-
-  // Tables
-  const tables = asArray(node['table-wrap']);
-  for (const table of tables) {
-    const label = extractText((table as Record<string, unknown>)?.label);
-    const caption = extractText((table as Record<string, unknown>)?.caption);
-    if (label || caption) parts.push([label, caption].filter(Boolean).join(': '));
-  }
+  parts.push(...extractPmcFloats(node));
 
   return parts.join('\n');
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function extractPmcBackText(back: any): string {
-  if (!back) return '';
-  const parts: string[] = [];
+/** Elements that are written as blocks of their own, not as paragraph text. */
+const BLOCK_KEYS = new Set(['fig', 'table-wrap', 'table-wrap-group']);
 
-  const refLists = findNodesByKey(back, 'ref-list');
-  for (const node of refLists) {
-    const refList = node as Record<string, unknown>;
-    const title = extractText(refList?.title);
-    if (title) parts.push(title);
-    const refs = asArray(refList?.ref);
-    for (const ref of refs) {
+/** Figures and tables that are direct children of a node, as text blocks. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function extractPmcFloats(node: any): string[] {
+  const parts: string[] = [];
+  for (const fig of asArray(node?.fig)) {
+    const label = extractText((fig as Record<string, unknown>)?.label);
+    const caption = extractText((fig as Record<string, unknown>)?.caption);
+    if (label || caption) parts.push([label, caption].filter(Boolean).join(': '));
+  }
+  const tableWraps = [
+    ...asArray(node?.['table-wrap']),
+    ...asArray(node?.['table-wrap-group']).flatMap((group) =>
+      asArray((group as Record<string, unknown>)?.['table-wrap'])
+    ),
+  ];
+  for (const tableWrap of tableWraps) {
+    const text = formatPmcTableWrap(tableWrap);
+    if (text) parts.push(text);
+  }
+  return parts;
+}
+
+/**
+ * Write a JATS <table-wrap> as text: a "label: caption" line, then one line per
+ * table row with cells separated by " | ", then the table footnotes. Cells that
+ * span several columns or rows are repeated in each column and row they cover,
+ * so every value lines up under its own column headings. A cell that spans the
+ * whole row (a group heading such as "Age (years)") is written once. A line of
+ * dashes follows the <thead> rows.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function formatPmcTableWrap(tableWrap: any): string {
+  const lines: string[] = [];
+  const label = extractText(tableWrap?.label);
+  const caption = extractText(tableWrap?.caption);
+  if (label || caption) lines.push([label, caption].filter(Boolean).join(': '));
+
+  const tables = [
+    ...asArray(tableWrap?.table),
+    ...asArray(tableWrap?.alternatives).flatMap((alt) =>
+      asArray((alt as Record<string, unknown>)?.table)
+    ),
+  ];
+  for (const table of tables) lines.push(...formatPmcTable(table));
+
+  const foot = extractText(tableWrap?.['table-wrap-foot']);
+  if (foot) lines.push(foot);
+
+  return lines.join('\n');
+}
+
+interface TableCell {
+  text: string;
+  colspan: number;
+  rowspan: number;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function formatPmcTable(table: any): string[] {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rowsOf = (group: any): unknown[] => asArray(group?.tr);
+  const headRows = asArray(table?.thead).flatMap(rowsOf);
+  const bodyRows = [
+    ...rowsOf(table),
+    ...asArray(table?.tbody).flatMap(rowsOf),
+    ...asArray(table?.tfoot).flatMap(rowsOf),
+  ];
+  if (headRows.length + bodyRows.length === 0) return [];
+
+  const readRow = (tr: unknown): TableCell[] =>
+    asArray((tr as Record<string, unknown>)?.td).map((td) => {
+      const cell = td as Record<string, unknown>;
+      return {
+        text: extractText(td).replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|'),
+        colspan: spanOf(cell?._colspan),
+        rowspan: spanOf(cell?._rowspan),
+      };
+    });
+  const rows = [...headRows, ...bodyRows].map(readRow);
+  const grid = layOutTable(rows);
+  const width = Math.max(0, ...grid.map((row) => row.length));
+
+  const lines: string[] = [];
+  grid.forEach((row, index) => {
+    const cells = rows[index];
+    const spansRow = width > 1 && cells.length === 1 && cells[0].colspan >= width;
+    const values = spansRow
+      ? [cells[0].text]
+      : Array.from({ length: width }, (_, col) => row[col] ?? '');
+    lines.push(`| ${values.join(' | ')} |`);
+    if (index === headRows.length - 1 && bodyRows.length > 0) {
+      lines.push(`|${' --- |'.repeat(width)}`);
+    }
+  });
+  return lines;
+}
+
+/** Place cells on a grid, repeating each cell over the columns and rows it spans. */
+function layOutTable(rows: TableCell[][]): string[][] {
+  const grid: string[][] = rows.map(() => []);
+  rows.forEach((cells, r) => {
+    let col = 0;
+    for (const cell of cells) {
+      while (grid[r][col] !== undefined) col++;
+      for (let dr = 0; dr < cell.rowspan && r + dr < rows.length; dr++) {
+        for (let dc = 0; dc < cell.colspan; dc++) {
+          grid[r + dr][col + dc] = cell.text;
+        }
+      }
+      col += cell.colspan;
+    }
+  });
+  return grid;
+}
+
+function spanOf(value: unknown): number {
+  const n = Number.parseInt(String(value ?? ''), 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 100) : 1;
+}
+
+/** One line per reference: its label and the citation text. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function extractPmcReferences(back: any): string[] {
+  const references: string[] = [];
+  for (const node of findNodesByKey(back, 'ref-list')) {
+    for (const ref of asArray((node as Record<string, unknown>)?.ref)) {
       const r = ref as Record<string, unknown>;
       const label = extractText(r?.label);
-      const citation =
-        r?.['element-citation'] ??
-        r?.['mixed-citation'] ??
-        r?.['nlm-citation'] ??
-        r?.citation;
-      const citText = extractText(citation);
-      parts.push([label, citText].filter(Boolean).join(' '));
+      const text = cleanPmcText(formatPmcReference(r)).replace(/\s+/g, ' ');
+      const line = [label, text].filter(Boolean).join(' ');
+      if (line) references.push(line);
     }
   }
+  return references;
+}
 
-  return parts.join('\n');
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function formatPmcReference(ref: any): string {
+  const holder = asArray(ref?.['citation-alternatives'])[0] ?? ref;
+  // <mixed-citation> and <citation> were flattened to text with their own
+  // punctuation by flattenMixedCitations before parsing.
+  const mixed = asArray(holder?.['mixed-citation'] ?? holder?.citation)[0];
+  if (mixed !== undefined) return extractText(mixed);
+  const structured = asArray(holder?.['element-citation'] ?? holder?.['nlm-citation'])[0];
+  if (structured !== undefined) {
+    return formatElementCitation(structured) || extractText(structured);
+  }
+  return '';
+}
+
+/**
+ * Format an <element-citation>, which holds its parts without punctuation, in
+ * the style "Authors. Title. Source. Year;Volume(Issue):Pages. PMID: … doi: …".
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function formatElementCitation(citation: any): string {
+  const groups = asArray(citation?.['person-group']);
+  const authorGroup =
+    groups.find(
+      (g) => (g as Record<string, unknown>)?.['_person-group-type'] === 'author'
+    ) ?? groups[0];
+  const people = [authorGroup ?? {}, citation].flatMap((holder) => {
+    const h = holder as Record<string, unknown>;
+    return [...asArray(h?.name), ...asArray(h?.['string-name'])].map(formatPersonName);
+  });
+  const collabs = [authorGroup ?? {}, citation].flatMap((holder) =>
+    asArray((holder as Record<string, unknown>)?.collab).map((c) => extractText(c))
+  );
+  const names = [...people, ...collabs].filter(Boolean);
+  const hasEtal = [authorGroup ?? {}, citation].some(
+    (holder) => holder && typeof holder === 'object' && 'etal' in holder
+  );
+  const authors = names.join(', ') + (hasEtal && names.length > 0 ? ', et al' : '');
+
+  const text = (key: string) => extractText(citation?.[key]).replace(/\s+/g, ' ').trim();
+  const title = text('article-title') || text('chapter-title') || text('data-title');
+  const source = text('source');
+  const publisher = [text('publisher-loc'), text('publisher-name')].filter(Boolean).join(': ');
+
+  const fpage = text('fpage');
+  const lpage = text('lpage');
+  const pages = fpage ? (lpage && lpage !== fpage ? `${fpage}-${lpage}` : fpage) : text('elocation-id');
+  const volume = text('volume');
+  const issue = text('issue');
+  let locator = text('year');
+  if (volume) locator += `${locator ? ';' : ''}${volume}`;
+  if (issue) locator += `(${issue})`;
+  if (pages) locator += `${locator ? ':' : ''}${pages}`;
+
+  const segments = [authors, title, source, publisher, locator]
+    .map((segment) => segment.replace(/[.\s]+$/, ''))
+    .filter(Boolean);
+  if (segments.length === 0) return '';
+
+  const ids = asArray(citation?.['pub-id'])
+    .map((id) => {
+      const idNode = id as Record<string, unknown>;
+      const value = extractText(id);
+      const label = PUB_ID_LABELS[String(idNode?.['_pub-id-type'] ?? '')];
+      return label && value ? `${label}: ${value}` : '';
+    })
+    .filter(Boolean);
+
+  return [`${segments.join('. ')}.`, ...ids].join(' ');
+}
+
+const PUB_ID_LABELS: Record<string, string> = {
+  pmid: 'PMID',
+  pmcid: 'PMCID',
+  doi: 'doi',
+};
+
+function formatPersonName(name: unknown): string {
+  const n = name as Record<string, unknown>;
+  if (!n || typeof n !== 'object') return extractText(name);
+  const surname = extractText(n.surname);
+  if (!surname) return extractText(name);
+  return [n.prefix, surname, n['given-names'], n.suffix]
+    .map((part) => extractText(part))
+    .filter(Boolean)
+    .join(' ');
 }
 
 // ─── PMC JATS XML → access / license status ──────────────────────────────────
@@ -433,10 +641,14 @@ export interface PmcAccessInfo {
   pmcid: string;
   /** PMC's own flag (custom-meta "pmc-prop-open-access"). */
   isOpenAccess: boolean;
-  /** Same test get_full_text_article applies: EFetch returned body/back text. */
+  /** PMC's own flag (custom-meta "pmc-prop-manuscript"): an author manuscript. */
+  isAuthorManuscript: boolean;
+  /** Same test get_full_text_article applies: EFetch returned body text. */
   hasFullText: boolean;
   /** Short license code from custom-meta "pmc-license-ref", e.g. "CC BY-NC-ND". */
   license?: string;
+  /** Text of the <license> elements, read only when there is no license code. */
+  licenseText?: string;
   copyrightStatement?: string;
 }
 
@@ -463,15 +675,26 @@ export function parsePmcAccessXml(xml: string): PmcAccessInfo[] {
 
     const { identifiers, full_text } = parsePmcArticle(article);
     const license = meta.get('pmc-license-ref');
-    const copyrightStatement = cleanPmcText(
-      extractText(articleMeta?.permissions?.['copyright-statement'])
-    );
+    const permissions = articleMeta?.permissions;
+    const copyrightStatement = cleanPmcText(extractText(permissions?.['copyright-statement']));
+    // Author manuscripts and free-to-read articles often carry terms of use in
+    // <license-p> but no license code.
+    const licenseText = license
+      ? ''
+      : cleanPmcText(
+          asArray(permissions?.license)
+            .map((l) => extractText((l as Record<string, unknown>)?.['license-p']))
+            .filter(Boolean)
+            .join(' ')
+        );
 
     return {
       pmcid: identifiers.pmcid,
       isOpenAccess: meta.get('pmc-prop-open-access') === 'yes',
+      isAuthorManuscript: meta.get('pmc-prop-manuscript') === 'yes',
       hasFullText: full_text.trim() !== '',
       ...(license ? { license } : {}),
+      ...(licenseText ? { licenseText } : {}),
       ...(copyrightStatement ? { copyrightStatement } : {}),
     };
   });
@@ -525,7 +748,63 @@ function normalizePubmedXml(xml: string): string {
 }
 
 function normalizePmcXml(xml: string): string {
-  return normalizeCharacters(unwrapInlineTags(xml, PMC_INLINE_TAGS_TO_UNWRAP));
+  const unwrapped = unwrapInlineTags(xml, PMC_INLINE_TAGS_TO_UNWRAP)
+    // fast-xml-parser groups children by name, which would separate <th> from
+    // <td> in a row that mixes them. As one name they keep their column order.
+    .replace(/<th(?=[\s/>])/g, '<td')
+    .replace(/<\/th\s*>/g, '</td>');
+  return normalizeCharacters(flattenMixedCitations(unwrapped));
+}
+
+// <mixed-citation> and the older <citation> interleave the parts of a
+// reference with its punctuation as text. fast-xml-parser keeps all the text of
+// an element in one string apart from its child elements, so the punctuation
+// would come out as a run such as "..;():-. ,,," before the parts. The markup
+// inside these elements is removed before parsing, keeping the text in order.
+const MIXED_CITATION_PATTERN =
+  /<(mixed-citation|citation)((?:\s[^>]*)?)(?<!\/)>([\s\S]*?)<\/\1\s*>/g;
+
+function flattenMixedCitations(xml: string): string {
+  return xml.replace(
+    MIXED_CITATION_PATTERN,
+    (_match: string, tag: string, attributes: string, inner: string) =>
+      `<${tag}${attributes}>${flattenCitationMarkup(inner)}</${tag}>`
+  );
+}
+
+const ETAL_MARK = '';
+const ETAL_PATTERN = /\s*,?\s*\s*([.,;:]?)\s*/g;
+
+const PUB_ID_PATTERN =/<pub-id\b([^>]*)>([\s\S]*?)<\/pub-id\s*>/g;
+
+function flattenCitationMarkup(inner: string): string {
+  return (
+    inner
+      .replace(/<etal\b[^>]*\/>|<etal\b[^>]*>[\s\S]*?<\/etal\s*>/g, ETAL_MARK)
+      // Label identifiers unless the citation already labels them ("doi: ").
+      .replace(
+        PUB_ID_PATTERN,
+        (_match: string, attributes: string, value: string, offset: number, all: string) => {
+          const type = /pub-id-type\s*=\s*["']([^"']*)["']/.exec(attributes)?.[1] ?? '';
+          const label = PUB_ID_LABELS[type];
+          const before = all.slice(Math.max(0, offset - 24), offset);
+          if (!label || /(doi|pmid|pmcid|doi\.org\/)\s*:?\s*$/i.test(before)) {
+            return ` ${value} `;
+          }
+          return ` ${label}: ${value} `;
+        }
+      )
+      // Where one element ends and the next begins with nothing between them
+      // (as in <surname>Smith</surname><given-names>J</given-names>), keep the
+      // words apart; elsewhere the markup is removed without a trace.
+      .replace(/(?:<[^>]*>)+/g, (run: string) => (/<\/[^>]*>[\s\S]*<[^/!?]/.test(run) ? ' ' : ''))
+      .replace(/\s+/g, ' ')
+      // Some publishers leave out the comma before <etal/> or the period after it.
+      .replace(ETAL_PATTERN, (_match: string, punctuation: string) => `, et al${punctuation || '.'} `)
+      .replace(/\s+([.,;:)])/g, '$1')
+      .replace(/\(\s+/g, '(')
+      .trim()
+  );
 }
 
 /**

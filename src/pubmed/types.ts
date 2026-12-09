@@ -181,7 +181,10 @@ export interface FullTextArticle {
   title: string;
   abstract: string;
   doi?: string;
+  /** Body text; tables are written one row per line with cells separated by " | ". */
   full_text: string;
+  /** One entry per reference, label first, e.g. "1. Smith J, et al. Title. Source. 2020;1:2-3." */
+  references?: string[];
 }
 
 export interface FullTextArticleError {
@@ -198,11 +201,34 @@ export interface GetFullTextArticleResponse {
 
 // ─── get_copyright_status ────────────────────────────────────────────────────
 
+/**
+ * Why has_full_text is true or false:
+ * - open_access: in the PMC Open Access subset, full text available
+ * - author_manuscript: an author manuscript in PMC (for example under the NIH
+ *   Public Access Policy), full text available; is_open_access says whether it
+ *   is also in the Open Access subset
+ * - pmc_other: in PMC, neither of the above, full text available
+ * - pmc_web_only: in PMC, but the publisher does not allow EFetch to return the
+ *   full text; it can usually be read on the PMC website
+ * - not_in_pmc: no PMCID; only the PubMed abstract is available
+ * - unknown: the ID Converter gave a PMCID but EFetch returned no record
+ */
+export type FullTextAvailability =
+  | 'open_access'
+  | 'author_manuscript'
+  | 'pmc_other'
+  | 'pmc_web_only'
+  | 'not_in_pmc'
+  | 'unknown';
+
 export interface CopyrightStatus {
   pmid: string;
   pmcid?: string;
   has_full_text: boolean;
+  availability: FullTextAvailability;
   license?: string;
+  /** Terms from the article's <license> text, given when there is no license code. */
+  license_text?: string;
   copyright_statement?: string;
   is_open_access?: boolean;
 }
