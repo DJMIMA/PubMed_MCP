@@ -102,7 +102,8 @@ export const searchArticlesSchema = {
     .describe(
       'Also return summaries: title, publication year, and journal abbreviation for ' +
         'each returned PMID, without abstracts (default false). Use it to screen the hits ' +
-        'before calling get_article_metadata.'
+        'before calling get_article_metadata. Each summary adds about 200 characters ' +
+        'per PMID, so keep max_results small (for example 100 or fewer) when this is true.'
     ),
 };
 
