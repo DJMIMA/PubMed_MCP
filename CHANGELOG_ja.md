@@ -7,6 +7,11 @@
 
 ## [Unreleased]
 
+### 追加
+
+- `search_articles` に `include_summaries`（`pubmed search --summaries true`）を追加しました。true にすると、返した各 PMID のタイトル・出版年・雑誌略称を NCBI ESummary から取得し、`summaries` として返します。抄録は含めません。メタデータを取得する前にヒットを絞り込むのに使えます。
+- `get_article_metadata`（`pubmed metadata`）が、各論文の `citation_text` を返すようになりました。`Jumper J, et al. Nature. 2021;596(7873):583-589. PMID: 34265844. doi:10.1038/s41586-021-03819-2` のような1行の書誌情報です。頁や DOI など PubMed にない要素は省きます。`authors` が `none` のときも第一著者を含めます。
+
 ## [1.2.4] - 2026-11-26
 
 ### 変更

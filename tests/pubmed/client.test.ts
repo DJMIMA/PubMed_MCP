@@ -11,6 +11,7 @@ vi.mock('axios');
 
 const mockedAxios = axios as unknown as {
   get: ReturnType<typeof vi.fn>;
+  post: ReturnType<typeof vi.fn>;
   isAxiosError: ReturnType<typeof vi.fn>;
 };
 
@@ -157,6 +158,53 @@ describe('NcbiClient', () => {
 
       const result = await client.efetch({ db: 'pubmed', id: '99999' });
       expect(result).toBe(xmlText);
+    });
+  });
+
+  // ── esummary ─────────────────────────────────────────────────────────────
+
+  describe('esummary', () => {
+    it('POSTs the IDs as a form and returns the summaries keyed by PMID', async () => {
+      mockedAxios.post = vi.fn().mockResolvedValue({
+        data: {
+          header: { type: 'esummary', version: '0.3' },
+          result: {
+            uids: ['111', '999'],
+            '111': { uid: '111', title: 'A title.', source: 'Nature', pubdate: '2021 Aug' },
+            '999': { uid: '999', error: 'cannot get document summary' },
+          },
+        },
+      });
+
+      const result = await client.esummary(['111', '999']);
+
+      expect(result).toEqual({
+        '111': { uid: '111', title: 'A title.', source: 'Nature', pubdate: '2021 Aug' },
+        '999': { uid: '999', error: 'cannot get document summary' },
+      });
+      const [url, body] = mockedAxios.post.mock.calls[0];
+      expect(url).toContain('esummary.fcgi');
+      const form = body as URLSearchParams;
+      expect(form.get('db')).toBe('pubmed');
+      expect(form.get('retmode')).toBe('json');
+      expect(form.get('id')).toBe('111,999');
+      expect(form.get('api_key')).toBe('test-api-key');
+      expect(form.get('tool')).toBe('pubmed-mcp');
+    });
+
+    it('reports a request-level error without the API key', async () => {
+      mockedAxios.post = vi
+        .fn()
+        .mockResolvedValue({ data: { error: 'Invalid uid list, api_key=test-api-key' } });
+
+      const promise = client.esummary(['1']);
+      await expect(promise).rejects.toBeInstanceOf(NcbiApiError);
+      await expect(promise).rejects.toThrow('api_key=<redacted>');
+    });
+
+    it('throws a parse error when the response has no result', async () => {
+      mockedAxios.post = vi.fn().mockResolvedValue({ data: '<html>Server Error</html>' });
+      await expect(client.esummary(['1'])).rejects.toBeInstanceOf(NcbiParseError);
     });
   });
 

@@ -214,6 +214,25 @@ export class NcbiClient {
   }
 
   /**
+   * ESummary — document summaries (title, journal, dates) for PubMed IDs.
+   * Sent as a POST so that long ID lists fit, as NCBI recommends for more
+   * than about 200 IDs. Returns the summaries keyed by PMID; a PMID that NCBI
+   * could not find has a summary with only `uid` and `error`.
+   */
+  async esummary(ids: string[]): Promise<Record<string, EsummaryDocSum>> {
+    const body = new URLSearchParams({
+      ...this.commonParams(),
+      db: 'pubmed',
+      retmode: 'json',
+      id: ids.join(','),
+    });
+    const response = await this.request('esummary', () =>
+      axios.post(`${NCBI_BASE_URL}esummary.fcgi`, body, { ...REQUEST_OPTIONS })
+    );
+    return parseEsummaryResult(response.data, this.apiKey);
+  }
+
+  /**
    * ELink — find related articles or cross-database links.
    * Accepts multiple IDs and returns the raw JSON response.
    */
@@ -320,6 +339,19 @@ export interface EsearchResult {
   };
 }
 
+/** One PubMed document summary from ESummary (only the fields this server reads). */
+export interface EsummaryDocSum {
+  uid: string;
+  title?: string;
+  /** Publication date as printed, e.g. "2021 Aug". */
+  pubdate?: string;
+  /** Sortable publication date, e.g. "2021/08/26 00:00". */
+  sortpubdate?: string;
+  /** Journal abbreviation, e.g. "N Engl J Med". */
+  source?: string;
+  error?: string;
+}
+
 export interface ElinkResponse {
   header?: { type: string; version: string };
   linksets: ElinkLinkset[];
@@ -413,6 +445,33 @@ function parseEsearchResult(data: unknown, apiKey: string | undefined): EsearchR
     );
   }
   return result as EsearchResult;
+}
+
+/**
+ * Pull the summaries out of an ESummary response. A request-level failure
+ * comes back as HTTP 200 with `error` and no `result`.
+ */
+function parseEsummaryResult(
+  data: unknown,
+  apiKey: string | undefined
+): Record<string, EsummaryDocSum> {
+  const body = data as { result?: Record<string, unknown>; error?: unknown } | null;
+  if (typeof body?.error === 'string' && body.error) {
+    throw new NcbiApiError(`NCBI esummary returned an error: ${redactApiKey(body.error, apiKey)}`);
+  }
+  const result = body?.result;
+  if (typeof result !== 'object' || result === null || !Array.isArray(result.uids)) {
+    throw new NcbiParseError(
+      `NCBI esummary response has no result: ${redactApiKey(describeResponseBody(data), apiKey)}`
+    );
+  }
+  const summaries: Record<string, EsummaryDocSum> = {};
+  for (const [uid, value] of Object.entries(result)) {
+    if (uid !== 'uids' && typeof value === 'object' && value !== null) {
+      summaries[uid] = value as EsummaryDocSum;
+    }
+  }
+  return summaries;
 }
 
 const MAX_ERROR_BODY_LENGTH = 300;

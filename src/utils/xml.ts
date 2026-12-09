@@ -11,10 +11,10 @@ import type {
   ArticleCitation,
   ArticleIdentifiers,
   ArticleJournal,
-  ArticleMetadata,
   ArticlePublicationDate,
   FullTextArticle,
   FullTextIdentifiers,
+  ParsedPubmedArticle,
 } from '../pubmed/types.js';
 
 // Tags that should always be parsed as arrays even when only one element exists
@@ -125,7 +125,7 @@ const pmcParser = new XMLParser({
 /**
  * Parse the XML returned by efetch.fcgi (db=pubmed) into ArticleMetadata objects.
  */
-export function parsePubmedEfetchXml(xml: string): ArticleMetadata[] {
+export function parsePubmedEfetchXml(xml: string): ParsedPubmedArticle[] {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const doc = pubmedParser.parse(normalizePubmedXml(xml)) as any;
   const articleSet = doc?.PubmedArticleSet ?? doc;
@@ -135,7 +135,7 @@ export function parsePubmedEfetchXml(xml: string): ArticleMetadata[] {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function parsePubmedArticle(wrapper: any): ArticleMetadata {
+function parsePubmedArticle(wrapper: any): ParsedPubmedArticle {
   const citation = wrapper?.MedlineCitation ?? {};
   const article = citation?.Article ?? {};
   const journal = article?.Journal ?? {};

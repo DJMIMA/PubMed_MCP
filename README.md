@@ -29,8 +29,8 @@
 
 | Tool | Description |
 |------|-------------|
-| `search_articles` | Search PubMed with PubMed syntax or keywords. Supports ATM diagnostics, field restriction, date filters, sorting, and pagination |
-| `get_article_metadata` | Get the title, abstract, authors, MeSH terms, keywords, and more for given PMIDs |
+| `search_articles` | Search PubMed with PubMed syntax or keywords. Supports ATM diagnostics, field restriction, date filters, sorting, and pagination. With `include_summaries`, also returns the title, year, and journal of each hit |
+| `get_article_metadata` | Get the title, abstract, authors, MeSH terms, keywords, and more for given PMIDs, plus `citation_text`, a one-line reference for a citation list |
 | `find_related_articles` | Find similar articles and links to other NCBI databases with ELink |
 | `lookup_article_by_citation` | Look up PMIDs from citation data such as journal, year, volume, and first author |
 | `convert_article_ids` | Convert between PMID, PMCID, and DOI |
@@ -340,9 +340,16 @@ If you [built from source](#building-from-source) and registered the commands wi
 pubmed search "TP53[tiab] AND myelodysplastic syndromes[mh]" --max-results 200 -o search.json
 jq '{total_count, query_translation, warnings, errors}' search.json
 
+# List the title, year, and journal of each hit without fetching abstracts
+pubmed search "TP53[tiab] AND myelodysplastic syndromes[mh]" --max-results 200 --summaries true -o hits.json
+jq -r '.summaries[] | [.pmid, .year, .journal, .title] | @tsv' hits.json
+
 # Get metadata for every hit and list PMID, year, journal, and title
 jq -r '.pmids[]' search.json | pubmed metadata - -o meta.json
 jq -r '.articles[] | [.identifiers.pmid, .publication_date.year, .journal.iso_abbreviation, .title] | @tsv' meta.json
+
+# Make a reference list, one line per article
+jq -r '.articles[].citation_text' meta.json > references.txt
 
 # Get full text only for articles that have it, and search just the parts you need
 jq -r '.pmids[]' search.json | pubmed copyright - -o rights.json

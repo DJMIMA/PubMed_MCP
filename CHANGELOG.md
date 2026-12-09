@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `search_articles` takes `include_summaries` (`pubmed search --summaries true`). When it is true, the result also has `summaries`: the title, publication year, and journal abbreviation of each returned PMID, from NCBI ESummary, without abstracts. Use it to screen hits before fetching their metadata.
+- `get_article_metadata` (`pubmed metadata`) returns `citation_text` for each article, a one-line reference such as `Jumper J, et al. Nature. 2021;596(7873):583-589. PMID: 34265844. doi:10.1038/s41586-021-03819-2`. Parts that PubMed does not give, such as pages or a DOI, are left out. The first author is included even when `authors` is `none`.
+
 ## [1.2.4] - 2026-11-26
 
 ### Changed
