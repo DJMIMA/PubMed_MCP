@@ -83,7 +83,8 @@ export function createServer(client: NcbiClient = new NcbiClient()): McpServer {
     'Retrieve complete metadata for up to 200 PubMed articles by PMID. ' +
       'Returns title, abstract, authors, journal info, ' +
       'publication date, MeSH terms, keywords, and article type for each article, ' +
-      'plus citation_text, a one-line reference for a citation list. ' +
+      'plus citation_text, a one-line reference for a citation list; citation_text ' +
+      'names the first author whatever authors is set to. ' +
       'Affiliations are left out unless include_affiliations is true. ' +
       'Long author lists use a lot of context: set authors ' +
       '(first_last, first, none) to return fewer; ' +
