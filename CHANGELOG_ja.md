@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-09
+
 ### 追加
 
 - `search_articles` に `include_summaries`（`pubmed search --summaries true`）を追加しました。true にすると、返した各 PMID のタイトル・出版年・雑誌略称を NCBI ESummary から取得し、`summaries` として返します。抄録は含めません。メタデータを取得する前にヒットを絞り込むのに使えます。
@@ -108,7 +110,8 @@ npm パッケージ [`@djmima/pubmed-mcp`](https://www.npmjs.com/package/@djmima
 - 同じツールをシェルから実行する `pubmed` CLI と、エージェント向けの Skill（`skills/pubmed-cli`）
 - MIT License
 
-[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.4...HEAD
+[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.4...v1.3.0
 [1.2.4]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.1...v1.2.2
