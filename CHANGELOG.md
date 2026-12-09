@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-09
+
 ### Added
 
 - `search_articles` takes `include_summaries` (`pubmed search --summaries true`). When it is true, the result also has `summaries`: the title, publication year, and journal abbreviation of each returned PMID, from NCBI ESummary, without abstracts. Use it to screen hits before fetching their metadata.
@@ -108,7 +110,8 @@ The first release, published to npm as [`@djmima/pubmed-mcp`](https://www.npmjs.
 - The `pubmed` CLI, which runs the same tools from the shell, and an agent skill (`skills/pubmed-cli`)
 - MIT License
 
-[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.4...HEAD
+[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.4...v1.3.0
 [1.2.4]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.1...v1.2.2
