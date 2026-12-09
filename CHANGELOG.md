@@ -11,6 +11,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `search_articles` takes `include_summaries` (`pubmed search --summaries true`). When it is true, the result also has `summaries`: the title, publication year, and journal abbreviation of each returned PMID, from NCBI ESummary, without abstracts. Use it to screen hits before fetching their metadata.
 - `get_article_metadata` (`pubmed metadata`) returns `citation_text` for each article, a one-line reference such as `Jumper J, et al. Nature. 2021;596(7873):583-589. PMID: 34265844. doi:10.1038/s41586-021-03819-2`. Parts that PubMed does not give, such as pages or a DOI, are left out. The first author is included even when `authors` is `none`.
+- `get_copyright_status` (`pubmed copyright`) returns `availability`, the reason behind `has_full_text`: `open_access`, `author_manuscript` (for example NIH Public Access; `is_open_access` tells whether it is also in the Open Access subset), `pmc_other`, `pmc_web_only` (in PMC, but the publisher does not allow full-text download), `not_in_pmc`, or `unknown`. When an article has no license code, `license_text` gives the terms stated in it, such as "This file is available for text mining." ([#76](https://github.com/DJMIMA/PubMed_MCP/issues/76))
+
+### Changed
+
+- `get_full_text_article` (`pubmed fulltext`) returns references in a separate `references` array, one formatted string per reference, instead of at the end of `full_text`, so that searching `full_text` finds only the body. To get them, use `.articles[].references[]`. ([#74](https://github.com/DJMIMA/PubMed_MCP/issues/74))
+- `full_text` now includes table contents, one table row per line with cells separated by ` | `. A cell spanning several columns or rows is repeated in each, so every value sits under its own column headings; a line of `---` follows the header rows. Table footnotes follow the table. Tables used to be run together into one line when the publisher placed them inside a paragraph, and were reduced to their caption otherwise. ([#75](https://github.com/DJMIMA/PubMed_MCP/issues/75))
+- `get_copyright_status` reports `has_full_text: false` for a PMC record that has references but no body text; `get_full_text_article` lists such articles in `errors`.
+
+### Fixed
+
+- References in `get_full_text_article` no longer begin with a run of punctuation such as `..;():-. ,,,` followed by unpunctuated parts. Each reference keeps the punctuation the publisher gave, for example `Chiaretti S, Vitale A, Cazzaniga G, et al. Clinico-biological features of …. Haematologica. 2013;98(11):1702-1710. PMID: 23716539 doi: 10.3324/haematol.2012.080432`. References that carry no punctuation in the XML are punctuated in the same style. ([#74](https://github.com/DJMIMA/PubMed_MCP/issues/74))
+- Numbers in full text, such as `0.50` or `1.0` in a table cell, keep their trailing zeros.
 
 ## [1.2.4] - 2026-11-26
 

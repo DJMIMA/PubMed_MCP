@@ -462,8 +462,8 @@ describe('parsePmcEfetchXml', () => {
     expect(articles[0].abstract).toContain('Adoptive cellular immunotherapy');
     expect(articles[0].full_text).toContain('Introduction');
     expect(articles[0].full_text).toContain('(1-3)');
-    expect(articles[0].full_text).toContain('References');
-    expect(articles[0].full_text).toContain('10.1000/test');
+    expect(articles[0].full_text).not.toContain('Genome editing study');
+    expect(articles[0].references).toEqual(['1 Genome editing study. doi: 10.1000/test']);
   });
 
   it('finds ref-list nodes nested under back sections', () => {
@@ -501,8 +501,7 @@ describe('parsePmcEfetchXml', () => {
 
     const articles = parsePmcEfetchXml(xml);
     expect(articles[0].full_text).toContain('Data availability statement');
-    expect(articles[0].full_text).toContain('References');
-    expect(articles[0].full_text).toContain('10.1000/nested');
+    expect(articles[0].references).toEqual(['1 Nested reference. doi: 10.1000/nested']);
   });
 
   it('decodes character references and XML entities once, like literal UTF-8 text', () => {
@@ -563,6 +562,134 @@ describe('parsePmcEfetchXml', () => {
   });
 });
 
+describe('parsePmcEfetchXml tables', () => {
+  function bodyWith(content: string): string {
+    return `<pmc-articleset><article>
+      <front><article-meta><article-id pub-id-type="pmcid">PMC1</article-id></article-meta></front>
+      <body><sec><title>Results</title>${content}</sec></body>
+    </article></pmc-articleset>`;
+  }
+
+  // Shape of PMC6097750 Table 3: two levels of spanned column headings, a
+  // group row across the whole table, and empty cells.
+  const table3 = `<table-wrap id="Tab3"><label>Table 3</label>
+    <caption><p>Univariate and multivariate analyses</p></caption>
+    <table><thead>
+      <tr><th rowspan="3">Variable</th><th colspan="4">OS</th><th colspan="4">DFS</th></tr>
+      <tr><th colspan="2">Univariate</th><th colspan="2">Multivariate</th><th colspan="2">Univariate</th><th colspan="2">Multivariate</th></tr>
+      <tr><th>RR</th><th><italic>P</italic></th><th>RR</th><th><italic>P</italic></th><th>RR</th><th><italic>P</italic></th><th>RR</th><th><italic>P</italic></th></tr>
+    </thead><tbody>
+      <tr><td colspan="9">Age (years)</td></tr>
+      <tr><td> &lt; 45</td><td>1 (reference)</td><td/><td>1 (reference)</td><td/><td>1 (reference)</td><td/><td>1 (reference)</td><td/></tr>
+      <tr><td>&#x2265; 55</td><td>1.48 (1.01&#x2013;2.17)</td><td>0.046</td><td>0.94</td><td>0.168</td><td>1.17</td><td>0.481</td><td>0.52</td><td>0.015</td></tr>
+    </tbody></table>
+    <table-wrap-foot><p>RR, relative risk</p></table-wrap-foot>
+  </table-wrap>`;
+
+  it('writes each table row on its own line with spanned headings repeated', () => {
+    const [article] = parsePmcEfetchXml(
+      bodyWith(`<p>Results are shown in <xref ref-type="table" rid="Tab3">Table 3</xref>.${table3}</p>`)
+    );
+
+    expect(article.full_text).toBe(
+      [
+        'Results',
+        'Results are shown in Table 3.',
+        'Table 3: Univariate and multivariate analyses',
+        '| Variable | OS | OS | OS | OS | DFS | DFS | DFS | DFS |',
+        '| Variable | Univariate | Univariate | Multivariate | Multivariate | Univariate | Univariate | Multivariate | Multivariate |',
+        '| Variable | RR | P | RR | P | RR | P | RR | P |',
+        '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+        '| Age (years) |',
+        '| < 45 | 1 (reference) | | 1 (reference) | | 1 (reference) | | 1 (reference) | |',
+        '| ≥ 55 | 1.48 (1.01–2.17) | 0.046 | 0.94 | 0.168 | 1.17 | 0.481 | 0.52 | 0.015 |',
+        'RR, relative risk',
+      ].join('\n')
+    );
+  });
+
+  it('keeps th and td cells of one row in column order, and numbers as written', () => {
+    const [article] = parsePmcEfetchXml(
+      bodyWith(`<table-wrap><label>Table 1</label><table>
+        <tr><th>Arm</th><td>0.50</td><td>1.0</td></tr>
+        <tr><th>Total</th><td rowspan="2">10|20</td><td>007</td></tr>
+        <tr><th>Missing</th><td>3</td></tr>
+      </table></table-wrap>`)
+    );
+
+    expect(article.full_text).toBe(
+      [
+        'Results',
+        'Table 1',
+        '| Arm | 0.50 | 1.0 |',
+        '| Total | 10\\|20 | 007 |',
+        '| Missing | 10\\|20 | 3 |',
+      ].join('\n')
+    );
+  });
+
+  it('writes figures inside paragraphs on their own line', () => {
+    const [article] = parsePmcEfetchXml(
+      bodyWith(`<p>See the curves.<fig id="F1"><label>Fig. 1</label><caption><p>Survival</p></caption></fig></p>`)
+    );
+
+    expect(article.full_text).toBe('Results\nSee the curves.\nFig. 1: Survival');
+  });
+});
+
+describe('parsePmcEfetchXml references', () => {
+  function backWith(refs: string): string {
+    return `<pmc-articleset><article>
+      <front><article-meta><article-id pub-id-type="pmcid">PMC1</article-id></article-meta></front>
+      <body><p>Body.</p></body>
+      <back><ref-list><title>References</title>${refs}</ref-list></back>
+    </article></pmc-articleset>`;
+  }
+
+  it('keeps mixed-citation punctuation in place (Blood Advances style)', () => {
+    const [article] = parsePmcEfetchXml(
+      backWith(`<ref id="B1"><label>1.</label><mixed-citation publication-type="journal"><person-group person-group-type="author"><string-name><surname>Chiaretti</surname>
+<given-names>S</given-names></string-name>, <string-name><surname>Vitale</surname>
+<given-names>A</given-names></string-name>, <etal/></person-group>. <article-title>Clinico-biological features</article-title>. <source>Haematologica.</source>
+<year>2013</year>;<volume>98</volume>(<issue>11</issue>):<fpage>1702</fpage>-<lpage>1710</lpage>.<pub-id pub-id-type="pmid">23716539</pub-id>
+<pub-id pub-id-type="doi">10.3324/haematol.2012.080432</pub-id></mixed-citation></ref>`)
+    );
+
+    expect(article.references).toEqual([
+      '1. Chiaretti S, Vitale A, et al. Clinico-biological features. Haematologica. 2013;98(11):1702-1710. PMID: 23716539 doi: 10.3324/haematol.2012.080432',
+    ]);
+    expect(article.full_text).toBe('Body.');
+  });
+
+  it('adds the punctuation some publishers leave out around <etal/> (Nature style)', () => {
+    const [article] = parsePmcEfetchXml(
+      backWith(`<ref id="R1"><label>1.</label><mixed-citation><name><surname>Kandoth</surname><given-names>C</given-names></name><etal/><article-title>Mutational landscape</article-title>. <source>Nature</source><volume>502</volume>, <fpage>333</fpage>&#x2013;<lpage>339</lpage> (<year>2013</year>).</mixed-citation></ref>`)
+    );
+
+    expect(article.references).toEqual([
+      '1. Kandoth C, et al. Mutational landscape. Nature 502, 333–339 (2013).',
+    ]);
+  });
+
+  it('formats element-citation parts, which carry no punctuation', () => {
+    const [article] = parsePmcEfetchXml(
+      backWith(`<ref id="CR1"><label>1.</label><element-citation publication-type="journal"><person-group person-group-type="author"><name><surname>Chiaretti</surname><given-names>S</given-names></name><name><surname>Foa</surname><given-names>R</given-names></name><collab>GIMEMA Group</collab></person-group><article-title>Clinico-biological features</article-title><source>Haematologica</source><year>2013</year><volume>98</volume><fpage>1702</fpage><lpage>1710</lpage><pub-id pub-id-type="doi">10.3324/haematol.2012.080432</pub-id><pub-id pub-id-type="pmid">23716539</pub-id></element-citation></ref>`)
+    );
+
+    expect(article.references).toEqual([
+      '1. Chiaretti S, Foa R, GIMEMA Group. Clinico-biological features. Haematologica. 2013;98:1702-1710. doi: 10.3324/haematol.2012.080432 PMID: 23716539',
+    ]);
+  });
+
+  it('omits references when the article has no ref-list', () => {
+    const [article] = parsePmcEfetchXml(
+      `<pmc-articleset><article><front><article-meta><article-id pub-id-type="pmcid">PMC1</article-id></article-meta></front><body><p>Body.</p></body></article></pmc-articleset>`
+    );
+
+    expect(article).not.toHaveProperty('references');
+  });
+});
+
 describe('parsePmcAccessXml', () => {
   it('reads open-access flag, license code, and copyright from PMC custom-meta', () => {
     const xml = `<pmc-articleset><article>
@@ -585,6 +712,7 @@ describe('parsePmcAccessXml', () => {
       {
         pmcid: 'PMC10873872',
         isOpenAccess: true,
+        isAuthorManuscript: false,
         hasFullText: true,
         license: 'CC BY-NC-ND',
         copyrightStatement: '© 2023 The Authors',
@@ -604,7 +732,7 @@ describe('parsePmcAccessXml', () => {
     </article></pmc-articleset>`;
 
     expect(parsePmcAccessXml(xml)).toEqual([
-      { pmcid: 'PMC13580969', isOpenAccess: false, hasFullText: false },
+      { pmcid: 'PMC13580969', isOpenAccess: false, isAuthorManuscript: false, hasFullText: false },
     ]);
   });
 
@@ -627,6 +755,7 @@ describe('parsePmcAccessXml', () => {
       {
         pmcid: 'PMC11111111',
         isOpenAccess: true,
+        isAuthorManuscript: false,
         hasFullText: true,
         license: 'CC BY-NC-ND',
         copyrightStatement: "© 2025 François Müller & Siobhán O'Neil",

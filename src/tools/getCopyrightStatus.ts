@@ -13,7 +13,11 @@
 
 import { z } from 'zod';
 import type { NcbiClient } from '../pubmed/client.js';
-import type { GetCopyrightStatusResponse, CopyrightStatus } from '../pubmed/types.js';
+import type {
+  CopyrightStatus,
+  FullTextAvailability,
+  GetCopyrightStatusResponse,
+} from '../pubmed/types.js';
 import { pmidSchema } from '../utils/ids.js';
 import { parsePmcAccessXml, type PmcAccessInfo } from '../utils/xml.js';
 
@@ -75,20 +79,22 @@ export async function getCopyrightStatus(
   const statuses: CopyrightStatus[] = params.pmids.map((pmid) => {
     const pmcid = pmidToPmcid.get(pmid);
     if (!pmcid) {
-      return { pmid, has_full_text: false };
+      return { pmid, has_full_text: false, availability: 'not_in_pmc' };
     }
 
     const info = accessByPmcid.get(pmcid.toUpperCase());
     if (!info) {
       // In PMC per the ID Converter, but EFetch returned no record for it.
-      return { pmid, pmcid, has_full_text: false };
+      return { pmid, pmcid, has_full_text: false, availability: 'unknown' };
     }
 
     return {
       pmid,
       pmcid,
       has_full_text: info.hasFullText,
+      availability: availabilityOf(info),
       ...(info.license ? { license: info.license } : {}),
+      ...(info.licenseText ? { license_text: info.licenseText } : {}),
       ...(info.copyrightStatement ? { copyright_statement: info.copyrightStatement } : {}),
       is_open_access: info.isOpenAccess,
     };
@@ -98,6 +104,13 @@ export async function getCopyrightStatus(
     statuses,
     count: statuses.length,
   };
+}
+
+function availabilityOf(info: PmcAccessInfo): FullTextAvailability {
+  if (!info.hasFullText) return 'pmc_web_only';
+  if (info.isAuthorManuscript) return 'author_manuscript';
+  if (info.isOpenAccess) return 'open_access';
+  return 'pmc_other';
 }
 
 function isString(value: string | undefined): value is string {

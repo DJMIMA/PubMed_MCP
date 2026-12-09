@@ -176,8 +176,10 @@ export function createServer(client: NcbiClient = new NcbiClient()): McpServer {
   server.tool(
     'get_full_text_article',
     'Retrieve the full text of articles from PubMed Central (PMC). ' +
-      'Returns the complete article body including all sections, figure captions, ' +
-      'table captions, and references as plain text. ' +
+      'full_text is the article body as plain text: all sections, figure captions, ' +
+      'and tables, each table row on its own line with cells separated by " | " ' +
+      '(cells spanning several columns are repeated under each column). ' +
+      'references lists the references separately, one formatted string each. ' +
       'Full text is available for PMC articles whose publisher allows full-text ' +
       'download; unavailable articles are reported in the errors array. ' +
       'Starting from PMIDs, get_copyright_status returns each pmcid and has_full_text.',
@@ -201,8 +203,14 @@ export function createServer(client: NcbiClient = new NcbiClient()): McpServer {
     'Check the copyright and open-access status for PubMed articles. ' +
       'has_full_text: true means get_full_text_article can return the article text; ' +
       'it is false for articles not in PMC and for PMC articles whose publisher ' +
-      'does not allow full-text download. Also reports the license (e.g., CC BY, ' +
-      'CC BY-NC-ND), copyright statement, and whether PMC marks the article open access.',
+      'does not allow full-text download. availability gives the reason: ' +
+      'open_access (PMC Open Access subset), author_manuscript (e.g., NIH Public Access; ' +
+      'is_open_access says whether it is also in the OA subset), pmc_other (free in PMC ' +
+      'otherwise), pmc_web_only (in PMC, but full text only on the PMC website), ' +
+      'not_in_pmc, or unknown (EFetch returned no record). Also reports the license code ' +
+      '(e.g., CC BY, CC BY-NC-ND) or, when there is none, license_text with the terms ' +
+      'stated in the article; the copyright statement; and whether PMC marks the article ' +
+      'open access.',
     getCopyrightStatusSchema,
     async (params) => {
       try {
