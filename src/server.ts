@@ -89,8 +89,9 @@ export function createServer(client: NcbiClient = new NcbiClient()): McpServer {
       'Long author lists use a lot of context: set authors ' +
       '(first_last, first, none) to return fewer; ' +
       'author_count always gives the full number of authors. ' +
-      'PMIDs that PubMed does not return are left out of articles, so compare count ' +
-      'with the number of PMIDs requested.',
+      'Book records such as GeneReviews chapters have empty journal and citation fields ' +
+      'and a book object (book title, publisher, editors). ' +
+      'Requested PMIDs that PubMed does not return are listed in errors.',
     getArticleMetadataSchema,
     async (params) => {
       try {

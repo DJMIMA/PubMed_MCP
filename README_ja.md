@@ -30,7 +30,7 @@
 | Tool | 説明 |
 |------|------|
 | `search_articles` | PubMed構文またはキーワードで文献を検索。ATM診断・フィールド制限・日付フィルタ・ソート・ページネーション対応。`include_summaries` を指定すると、各ヒットのタイトル・年・雑誌も返す |
-| `get_article_metadata` | PMIDを指定してタイトル・抄録・著者・MeSH語・キーワードなどを取得。引用リスト用の1行の書誌情報 `citation_text` も返す |
+| `get_article_metadata` | PMIDを指定してタイトル・抄録・著者・MeSH語・キーワードなどを取得。引用リスト用の1行の書誌情報 `citation_text` も返す。GeneReviews などの書籍・書籍の章にも対応。PubMed が返さなかった PMID は `errors` に入る |
 | `find_related_articles` | ELinkを使って関連文献や他DBへのリンクを検索 |
 | `lookup_article_by_citation` | 雑誌名・年・巻・筆頭著者などの引用情報からPMIDを逆引き |
 | `convert_article_ids` | PMID・PMCID・DOI を相互変換 |

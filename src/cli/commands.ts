@@ -63,6 +63,8 @@ export interface CommandResult {
   output: unknown;
   /** Short description of the output, e.g. "20 articles". */
   summary: string;
+  /** Printed to stderr whether the JSON goes to a file or to stdout. */
+  warning?: string;
 }
 
 export interface Command {
@@ -163,8 +165,10 @@ const metadata: Command = {
 Get title, abstract, authors, journal, publication date, MeSH terms,
 keywords, article types, and citation_text, a one-line reference such as
 "Jumper J, et al. Nature. 2021;596(7873):583-589. PMID: 34265844. doi:..."
-(same JSON as get_article_metadata).
-Lists longer than ${MAX_METADATA_PMIDS} PMIDs are fetched in batches and merged.
+(same JSON as get_article_metadata). Books and book chapters such as
+GeneReviews have empty journal fields and a book object (title, publisher,
+editors). PMIDs that PubMed does not return are listed in errors and named
+on stderr. Lists longer than ${MAX_METADATA_PMIDS} PMIDs are fetched in batches and merged.
 
 Options:
   --authors <mode>       all (default) | first_last | first | none
@@ -179,6 +183,7 @@ Example:
   jq -r '.pmids[]' search.json | pubmed metadata - --authors first_last -o meta.json
   jq -r '.articles[] | [.identifiers.pmid, .publication_date.year, .title] | @tsv' meta.json
   jq -r '.articles[].citation_text' meta.json > references.txt
+  jq -r '.errors[].pmid' meta.json
 `,
   async execute(input, client) {
     const pmids = await readIds(input, PMID);
@@ -194,12 +199,27 @@ Example:
     const results = await runBatches(batches, (params) => getArticleMetadata(params, client));
 
     const articles = results.flatMap((r) => r.articles);
+    const errors = results.flatMap((r) => r.errors);
     const output = {
       articles,
+      errors,
       count: articles.length,
       important_legal_notice: results[0].important_legal_notice,
     };
-    return { output, summary: plural(output.count, 'article') };
+    const requested = output.count + errors.length;
+    return {
+      output,
+      summary: errors.length
+        ? `${output.count} of ${plural(requested, 'article')}`
+        : plural(output.count, 'article'),
+      ...(errors.length
+        ? {
+            warning:
+              `got ${output.count} of ${requested} PMIDs; not returned by PubMed: ` +
+              `${errors.map((e) => e.pmid).join(', ')} (listed in errors)`,
+          }
+        : {}),
+    };
   },
 };
 

@@ -292,6 +292,108 @@ describe('parsePubmedEfetchXml', () => {
   });
 });
 
+describe('parsePubmedEfetchXml book records', () => {
+  const BOOK_XML = `<?xml version="1.0"?>
+  <PubmedArticleSet>
+    <PubmedBookArticle>
+      <BookDocument>
+        <PMID Version="1">20301572</PMID>
+        <ArticleIdList><ArticleId IdType="bookaccession">NBK1398</ArticleId></ArticleIdList>
+        <Book>
+          <Publisher>
+            <PublisherName>University of Washington, Seattle</PublisherName>
+            <PublisherLocation>Seattle (WA)</PublisherLocation>
+          </Publisher>
+          <BookTitle book="gene">GeneReviews<sup>&#xae;</sup></BookTitle>
+          <PubDate><Year>1993</Year></PubDate>
+          <BeginningDate><Year>1993</Year></BeginningDate>
+          <EndingDate><Year>2026</Year></EndingDate>
+          <AuthorList Type="editors" CompleteYN="Y">
+            <Author ValidYN="Y"><LastName>Adam</LastName><ForeName>Margaret P</ForeName><Initials>MP</Initials></Author>
+            <Author ValidYN="Y"><LastName>Feldman</LastName><ForeName>Jerry</ForeName><Initials>J</Initials></Author>
+          </AuthorList>
+        </Book>
+        <ArticleTitle book="gene" part="bloom">Bloom Syndrome</ArticleTitle>
+        <Language>eng</Language>
+        <AuthorList Type="authors" CompleteYN="Y">
+          <Author ValidYN="Y"><LastName>Langer</LastName><ForeName>Katherine</ForeName><Initials>K</Initials>
+            <AffiliationInfo><Affiliation>Weill Cornell Medicine</Affiliation></AffiliationInfo></Author>
+          <Author ValidYN="Y"><LastName>Cunniff</LastName><ForeName>Christopher M</ForeName><Initials>CM</Initials></Author>
+          <Author ValidYN="Y"><LastName>Kucine</LastName><ForeName>Nicole</ForeName><Initials>N</Initials></Author>
+        </AuthorList>
+        <PublicationType UI="D016454">Review</PublicationType>
+        <Abstract>
+          <AbstractText Label="CLINICAL CHARACTERISTICS">Bloom syndrome is characterized by growth deficiency.</AbstractText>
+          <AbstractText Label="DIAGNOSIS/TESTING">Biallelic BLM variants.</AbstractText>
+        </Abstract>
+        <KeywordList Owner="NLM"><Keyword MajorTopicYN="N">BLM</Keyword></KeywordList>
+      </BookDocument>
+      <PubmedBookData>
+        <ArticleIdList><ArticleId IdType="pubmed">20301572</ArticleId></ArticleIdList>
+      </PubmedBookData>
+    </PubmedBookArticle>
+  </PubmedArticleSet>`;
+
+  it('parses a book chapter (PubmedBookArticle)', () => {
+    const [article] = parsePubmedEfetchXml(BOOK_XML);
+
+    expect(article.identifiers).toEqual({ pmid: '20301572' });
+    expect(article.title).toBe('Bloom Syndrome');
+    expect(article.abstract).toBe(
+      'CLINICAL CHARACTERISTICS: Bloom syndrome is characterized by growth deficiency.\n' +
+        'DIAGNOSIS/TESTING: Biallelic BLM variants.'
+    );
+    expect(article.journal).toEqual({ title: '', iso_abbreviation: '' });
+    expect(article.citation).toEqual({});
+    expect(article.authors.map((a) => a.last_name)).toEqual(['Langer', 'Cunniff', 'Kucine']);
+    expect(article.authors[0].affiliations).toEqual(['Weill Cornell Medicine']);
+    expect(article.author_count).toBe(3);
+    expect(article.publication_date).toEqual({ year: '1993' });
+    expect(article.article_types).toEqual(['Review']);
+    expect(article.keywords).toEqual(['BLM']);
+    expect(article.language).toBe('eng');
+    expect(article.book).toEqual({
+      title: 'GeneReviews®',
+      publisher: 'University of Washington, Seattle',
+      publisher_location: 'Seattle (WA)',
+      date_range: '1993-2026',
+      accession: 'NBK1398',
+      editors: [
+        { last_name: 'Adam', fore_name: 'Margaret P', initials: 'MP' },
+        { last_name: 'Feldman', fore_name: 'Jerry', initials: 'J' },
+      ],
+    });
+  });
+
+  it('parses journal articles and book records from one response', () => {
+    const journalArticle = `<PubmedArticle><MedlineCitation><PMID>1</PMID><Article>` +
+      `<ArticleTitle>Journal</ArticleTitle></Article></MedlineCitation></PubmedArticle>`;
+    const xml = BOOK_XML.replace('<PubmedBookArticle>', `${journalArticle}<PubmedBookArticle>`);
+
+    const articles = parsePubmedEfetchXml(xml);
+
+    expect(articles.map((a) => a.identifiers.pmid).sort()).toEqual(['1', '20301572']);
+    expect(articles.find((a) => a.identifiers.pmid === '1')?.book).toBeUndefined();
+  });
+
+  it('uses the book title and book authors for a whole book', () => {
+    const xml = BOOK_XML.replace(/<ArticleTitle[\s\S]*?<\/ArticleTitle>/, '')
+      .replace(/<AuthorList Type="authors"[\s\S]*?<\/AuthorList>/, '')
+      .replace(
+        '<AuthorList Type="editors"',
+        '<AuthorList Type="authors"><Author><LastName>Roe</LastName><Initials>R</Initials></Author></AuthorList><AuthorList Type="editors"'
+      )
+      .replace(/<BeginningDate>[\s\S]*?<\/EndingDate>/, '');
+
+    const [article] = parsePubmedEfetchXml(xml);
+
+    expect(article.title).toBe('GeneReviews®');
+    expect(article.authors.map((a) => a.last_name)).toEqual(['Roe']);
+    expect(article.book?.editors).toHaveLength(2);
+    expect(article.book?.date_range).toBeUndefined();
+  });
+});
+
 describe('parsePmcEfetchXml', () => {
   const MINIMAL_PMC_XML = `<?xml version="1.0"?>
 <!DOCTYPE pmc-articleset PUBLIC "-//NLM//DTD NCBI Article Set//EN" "">
