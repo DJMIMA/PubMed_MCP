@@ -4,8 +4,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { NcbiClient } from '../../src/pubmed/client.js';
-import { getArticleMetadata } from '../../src/tools/getArticleMetadata.js';
-import { IMPORTANT_LEGAL_NOTICE } from '../../src/pubmed/types.js';
+import { formatCitationText, getArticleMetadata } from '../../src/tools/getArticleMetadata.js';
+import { IMPORTANT_LEGAL_NOTICE, type ParsedPubmedArticle } from '../../src/pubmed/types.js';
 
 const mockEfetch = vi.fn();
 const mockClient = { efetch: mockEfetch } as unknown as NcbiClient;
@@ -255,5 +255,76 @@ describe('getArticleMetadata', () => {
       retmode: 'xml',
       rettype: 'abstract',
     });
+  });
+});
+
+describe('citation_text', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockEfetch.mockResolvedValue(SAMPLE_XML);
+  });
+
+  it('builds a one-line reference from the parsed fields', async () => {
+    const { articles } = await getArticleMetadata({ pmids: ['33526711'] }, mockClient);
+    expect(articles[0].citation_text).toBe(
+      'Jumper J, et al. Nature. 2021;592(7853):583-589. PMID: 33526711. doi:10.1038/s41586-021-03819-2'
+    );
+  });
+
+  it('takes the first author from the full list whatever the authors option', async () => {
+    const { articles } = await getArticleMetadata(
+      { pmids: ['33526711'], authors: 'none' },
+      mockClient
+    );
+    expect(articles[0].authors).toEqual([]);
+    expect(articles[0].citation_text).toMatch(/^Jumper J, et al\. Nature\./);
+  });
+
+  const base: ParsedPubmedArticle = {
+    identifiers: { pmid: '123' },
+    title: 'T',
+    abstract: '',
+    journal: { title: 'The Journal of Things.', iso_abbreviation: 'J Things' },
+    authors: [{ last_name: 'Smith', fore_name: 'Ann', initials: 'A' }],
+    author_count: 1,
+    publication_date: { year: '2020' },
+    keywords: [],
+    mesh_terms: [],
+    article_types: [],
+    language: 'eng',
+    citation: { volume: '12', issue: '3', pages: '45-67' },
+  };
+
+  it('leaves out "et al" for a single author and the DOI when there is none', () => {
+    expect(formatCitationText(base)).toBe('Smith A. J Things. 2020;12(3):45-67. PMID: 123');
+  });
+
+  it('leaves out missing volume, issue, and pages', () => {
+    expect(formatCitationText({ ...base, citation: {} })).toBe('Smith A. J Things. 2020. PMID: 123');
+    expect(formatCitationText({ ...base, citation: { volume: '12' } })).toBe(
+      'Smith A. J Things. 2020;12. PMID: 123'
+    );
+    expect(formatCitationText({ ...base, citation: { issue: '3', pages: 'e1' } })).toBe(
+      'Smith A. J Things. 2020;(3):e1. PMID: 123'
+    );
+  });
+
+  it('uses a group author name and falls back to the journal title', () => {
+    const article: ParsedPubmedArticle = {
+      ...base,
+      journal: { title: 'The Journal of Things.', iso_abbreviation: '' },
+      authors: [{ last_name: '', fore_name: '', initials: '', collective_name: 'ABC Study Group' }],
+      author_count: 3,
+      identifiers: { pmid: '123', doi: '10.1/x' },
+    };
+    expect(formatCitationText(article)).toBe(
+      'ABC Study Group, et al. The Journal of Things. 2020;12(3):45-67. PMID: 123. doi:10.1/x'
+    );
+  });
+
+  it('starts with the journal when there are no authors', () => {
+    expect(formatCitationText({ ...base, authors: [], author_count: 0 })).toBe(
+      'J Things. 2020;12(3):45-67. PMID: 123'
+    );
   });
 });

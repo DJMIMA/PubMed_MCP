@@ -12,6 +12,7 @@ import { searchArticles } from '../../src/tools/searchArticles.js';
 
 const mockClient = {
   esearch: vi.fn(),
+  esummary: vi.fn(),
   efetch: vi.fn(),
   elink: vi.fn(),
   ecitmatch: vi.fn(),
@@ -249,6 +250,29 @@ describe('search', () => {
 
     expect(code).toBe(2);
     expect(io.err).toContain(message);
+    expect(mockClient.esearch).not.toHaveBeenCalled();
+  });
+
+  it('adds summaries with --summaries true', async () => {
+    mockClient.esummary.mockResolvedValue({
+      '41372162': { uid: '41372162', title: 'One.', pubdate: '2025 Dec', source: 'Blood' },
+      '41161891': { uid: '41161891', title: 'Two.', pubdate: '2025 Nov', source: 'Leukemia' },
+    });
+
+    const { code, io } = await run(['search', 'gamma', '--summaries', 'true']);
+
+    expect(code).toBe(0);
+    expect(JSON.parse(io.out).summaries).toEqual([
+      { pmid: '41372162', title: 'One.', year: '2025', journal: 'Blood' },
+      { pmid: '41161891', title: 'Two.', year: '2025', journal: 'Leukemia' },
+    ]);
+  });
+
+  it('rejects --summaries values other than true or false', async () => {
+    const { code, io } = await run(['search', 'gamma', '--summaries', 'yes']);
+
+    expect(code).toBe(2);
+    expect(io.err).toContain('--summaries must be true or false, got "yes"');
     expect(mockClient.esearch).not.toHaveBeenCalled();
   });
 

@@ -7,7 +7,11 @@
 
 import { z } from 'zod';
 import type { NcbiClient } from '../pubmed/client.js';
-import type { ArticleAuthor, GetArticleMetadataResponse } from '../pubmed/types.js';
+import type {
+  ArticleAuthor,
+  GetArticleMetadataResponse,
+  ParsedPubmedArticle,
+} from '../pubmed/types.js';
 import { IMPORTANT_LEGAL_NOTICE } from '../pubmed/types.js';
 import { pmidSchema } from '../utils/ids.js';
 import { parsePubmedEfetchXml } from '../utils/xml.js';
@@ -73,6 +77,39 @@ function withoutAffiliations(author: ArticleAuthor): ArticleAuthor {
   return copy;
 }
 
+/**
+ * One-line reference for a citation list, built from the article's fields:
+ *   Jumper J, et al. Nature. 2021;596(7873):583-589. PMID: 34265844. doi:10.1038/s41586-021-03819-2
+ * Parts that PubMed does not give (volume, issue, pages, DOI, ...) are left out.
+ * The first author comes from the full author list, so the `authors` option
+ * does not change it.
+ */
+export function formatCitationText(article: ParsedPubmedArticle): string {
+  const parts: string[] = [];
+
+  const first = article.authors[0];
+  if (first) {
+    const name = first.collective_name || `${first.last_name} ${first.initials}`.trim();
+    if (name) parts.push(article.author_count > 1 ? `${name}, et al` : name);
+  }
+
+  const journal = article.journal.iso_abbreviation || article.journal.title;
+  if (journal) parts.push(journal);
+
+  const { volume, issue, pages } = article.citation;
+  const source =
+    article.publication_date.year +
+    (volume || issue ? ';' : '') +
+    (volume ?? '') +
+    (issue ? `(${issue})` : '') +
+    (pages ? `:${pages}` : '');
+  if (source) parts.push(source);
+
+  parts.push(`PMID: ${article.identifiers.pmid}`);
+  const doi = article.identifiers.doi ?? article.doi;
+  return parts.map((part) => part.replace(/\.+$/, '')).join('. ') + (doi ? `. doi:${doi}` : '');
+}
+
 export async function getArticleMetadata(
   params: GetArticleMetadataParams,
   client: NcbiClient
@@ -89,6 +126,7 @@ export async function getArticleMetadata(
 
   const articles = parsePubmedEfetchXml(xml).map((article) => ({
     ...article,
+    citation_text: formatCitationText(article),
     authors: selectAuthors(article.authors, mode).map((author) =>
       includeAffiliations ? author : withoutAffiliations(author)
     ),

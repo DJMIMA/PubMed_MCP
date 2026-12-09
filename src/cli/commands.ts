@@ -90,6 +90,7 @@ const search: Command = {
     'date-from': { type: 'string' },
     'date-to': { type: 'string' },
     datetype: { type: 'string' },
+    summaries: { type: 'string' },
   },
   help: `Usage: pubmed search <query> [options]
        pubmed search - [options]      (read the query from stdin)
@@ -107,6 +108,8 @@ Options:
   --date-to <date>    End date, same formats (either bound may be omitted)
   --datetype <type>   pdat = publication date (default) | edat = Entrez date |
                       mdat = modification date
+  --summaries <bool>  false (default) | true: also return summaries, the
+                      title, year, and journal of each PMID (no abstracts)
 
 PubMed maps untagged terms through Automatic Term Mapping (ATM). Before
 concluding that a low or zero total_count means no literature exists, check
@@ -117,6 +120,8 @@ search such as "drug resistance"[tiab:~0].
 Example:
   pubmed search "TP53[tiab] AND myelodysplastic syndromes[mh]" --max-results 200 -o search.json
   jq '{total_count, query_translation, warnings, errors}' search.json
+  pubmed search "TP53[tiab] AND myelodysplastic syndromes[mh]" --summaries true -o hits.json
+  jq -r '.summaries[] | [.pmid, .year, .journal, .title] | @tsv' hits.json
 `,
   async execute(input, client) {
     // A query read from stdin may span several lines.
@@ -136,6 +141,7 @@ Example:
       date_from: input.values['date-from'],
       date_to: input.values['date-to'],
       datetype: input.values.datetype,
+      include_summaries: boolOption(input, 'summaries'),
     });
     const output = await searchArticles(params, client);
     return { output, summary: `${output.returned_count} of ${output.total_count} PMIDs` };
@@ -155,7 +161,9 @@ const metadata: Command = {
   help: `Usage: pubmed metadata <pmid>... | - [options]
 
 Get title, abstract, authors, journal, publication date, MeSH terms,
-keywords, and article types (same JSON as get_article_metadata).
+keywords, article types, and citation_text, a one-line reference such as
+"Jumper J, et al. Nature. 2021;596(7873):583-589. PMID: 34265844. doi:..."
+(same JSON as get_article_metadata).
 Lists longer than ${MAX_METADATA_PMIDS} PMIDs are fetched in batches and merged.
 
 Options:
@@ -170,6 +178,7 @@ them with -o and extract the fields you need with jq.
 Example:
   jq -r '.pmids[]' search.json | pubmed metadata - --authors first_last -o meta.json
   jq -r '.articles[] | [.identifiers.pmid, .publication_date.year, .title] | @tsv' meta.json
+  jq -r '.articles[].citation_text' meta.json > references.txt
 `,
   async execute(input, client) {
     const pmids = await readIds(input, PMID);

@@ -29,8 +29,8 @@
 
 | Tool | 説明 |
 |------|------|
-| `search_articles` | PubMed構文またはキーワードで文献を検索。ATM診断・フィールド制限・日付フィルタ・ソート・ページネーション対応 |
-| `get_article_metadata` | PMIDを指定してタイトル・抄録・著者・MeSH語・キーワードなどを取得 |
+| `search_articles` | PubMed構文またはキーワードで文献を検索。ATM診断・フィールド制限・日付フィルタ・ソート・ページネーション対応。`include_summaries` を指定すると、各ヒットのタイトル・年・雑誌も返す |
+| `get_article_metadata` | PMIDを指定してタイトル・抄録・著者・MeSH語・キーワードなどを取得。引用リスト用の1行の書誌情報 `citation_text` も返す |
 | `find_related_articles` | ELinkを使って関連文献や他DBへのリンクを検索 |
 | `lookup_article_by_citation` | 雑誌名・年・巻・筆頭著者などの引用情報からPMIDを逆引き |
 | `convert_article_ids` | PMID・PMCID・DOI を相互変換 |
@@ -340,9 +340,16 @@ NCBI API キーは環境変数 `NCBI_API_KEY` から読み込みます。シェ�
 pubmed search "TP53[tiab] AND myelodysplastic syndromes[mh]" --max-results 200 -o search.json
 jq '{total_count, query_translation, warnings, errors}' search.json
 
+# 抄録を取得せずに、各ヒットのタイトル・年・雑誌の一覧を作る
+pubmed search "TP53[tiab] AND myelodysplastic syndromes[mh]" --max-results 200 --summaries true -o hits.json
+jq -r '.summaries[] | [.pmid, .year, .journal, .title] | @tsv' hits.json
+
 # ヒットした全件のメタデータを取得し、PMID・年・雑誌・タイトルの一覧にする
 jq -r '.pmids[]' search.json | pubmed metadata - -o meta.json
 jq -r '.articles[] | [.identifiers.pmid, .publication_date.year, .journal.iso_abbreviation, .title] | @tsv' meta.json
+
+# 1行に1文献の引用リストを作る
+jq -r '.articles[].citation_text' meta.json > references.txt
 
 # 全文を取得できる論文だけ全文を取得し、必要な箇所だけを検索する
 jq -r '.pmids[]' search.json | pubmed copyright - -o rights.json

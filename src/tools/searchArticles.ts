@@ -2,12 +2,13 @@
  * Tool: search_articles
  *
  * Search PubMed for biomedical articles using standard PubMed syntax or
- * keywords. Returns a list of PMIDs plus metadata about the result set.
+ * keywords. Returns a list of PMIDs plus metadata about the result set, and
+ * optionally a short summary (title, year, journal) of each PMID.
  */
 
 import { z } from 'zod';
 import type { NcbiClient } from '../pubmed/client.js';
-import type { SearchArticlesResponse } from '../pubmed/types.js';
+import type { ArticleSummary, SearchArticlesResponse } from '../pubmed/types.js';
 
 // Sort parameter mapping: tool value → NCBI API value
 const SORT_MAP: Record<string, string> = {
@@ -95,7 +96,18 @@ export const searchArticlesSchema = {
         'edat = Entrez date (date added to PubMed); ' +
         'mdat = modification date.'
     ),
+  include_summaries: z
+    .boolean()
+    .default(false)
+    .describe(
+      'Also return summaries: title, publication year, and journal abbreviation for ' +
+        'each returned PMID, without abstracts (default false). Use it to screen the hits ' +
+        'before calling get_article_metadata.'
+    ),
 };
+
+/** PMIDs per ESummary request when include_summaries is true. */
+const SUMMARY_BATCH_SIZE = 500;
 
 export type SearchArticlesParams = {
   query: string;
@@ -106,6 +118,7 @@ export type SearchArticlesParams = {
   date_from?: string;
   date_to?: string;
   datetype?: 'pdat' | 'edat' | 'mdat';
+  include_summaries?: boolean;
 };
 
 export async function searchArticles(
@@ -129,7 +142,7 @@ export async function searchArticles(
   const returned_count = result.idlist.length;
   const has_more = retstart + returned_count < total_count;
 
-  return {
+  const response: SearchArticlesResponse = {
     pmids: result.idlist,
     total_count,
     returned_count,
@@ -146,6 +159,32 @@ export async function searchArticles(
       fields_not_found: result.errorlist?.fieldsnotfound ?? [],
     },
   };
+  if (params.include_summaries) {
+    response.summaries = await summarize(result.idlist, client);
+  }
+  return response;
+}
+
+/** ESummary records for the PMIDs, in the same order, fetched in batches. */
+async function summarize(pmids: string[], client: NcbiClient): Promise<ArticleSummary[]> {
+  const summaries: ArticleSummary[] = [];
+  for (let i = 0; i < pmids.length; i += SUMMARY_BATCH_SIZE) {
+    const batch = pmids.slice(i, i + SUMMARY_BATCH_SIZE);
+    const docsums = await client.esummary(batch);
+    for (const pmid of batch) {
+      const doc = docsums[pmid];
+      const summary: ArticleSummary = {
+        pmid,
+        title: doc?.title ?? '',
+        year: (doc?.sortpubdate || doc?.pubdate || '').match(/\d{4}/)?.[0] ?? '',
+        journal: doc?.source ?? '',
+      };
+      if (!doc) summary.error = 'NCBI returned no summary for this PMID';
+      else if (doc.error) summary.error = doc.error;
+      summaries.push(summary);
+    }
+  }
+  return summaries;
 }
 
 // NCBI ESearch silently ignores mindate or maxdate unless both are sent, so a

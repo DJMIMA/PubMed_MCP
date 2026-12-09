@@ -63,7 +63,8 @@ export function createServer(client: NcbiClient = new NcbiClient()): McpServer {
       'no literature exists, inspect query_translation, warnings, and errors. To search ' +
       'multiple words reliably in one field, tag each term; when a quoted phrase is not ' +
       'indexed, use a proximity search such as [ti:~0] or [tiab:~0]. ' +
-      'Use get_article_metadata to retrieve full details for the returned PMIDs.',
+      'Set include_summaries to also get the title, year, and journal of each PMID ' +
+      'without abstracts; use get_article_metadata to retrieve full details.',
     searchArticlesSchema,
     async (params) => {
       try {
@@ -81,7 +82,8 @@ export function createServer(client: NcbiClient = new NcbiClient()): McpServer {
     'get_article_metadata',
     'Retrieve complete metadata for up to 200 PubMed articles by PMID. ' +
       'Returns title, abstract, authors, journal info, ' +
-      'publication date, MeSH terms, keywords, and article type for each article. ' +
+      'publication date, MeSH terms, keywords, and article type for each article, ' +
+      'plus citation_text, a one-line reference for a citation list. ' +
       'Affiliations are left out unless include_affiliations is true. ' +
       'Long author lists use a lot of context: set authors ' +
       '(first_last, first, none) to return fewer; ' +

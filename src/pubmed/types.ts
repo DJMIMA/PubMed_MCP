@@ -18,6 +18,16 @@ export interface SearchArticlesErrors {
   fields_not_found: string[];
 }
 
+/** Short ESummary record for one PMID; error is set when NCBI had no summary. */
+export interface ArticleSummary {
+  pmid: string;
+  title: string;
+  year: string;
+  /** Journal abbreviation as PubMed lists it, e.g. "N Engl J Med". */
+  journal: string;
+  error?: string;
+}
+
 export interface SearchArticlesResponse {
   pmids: string[];
   total_count: number;
@@ -27,6 +37,8 @@ export interface SearchArticlesResponse {
   has_more: boolean;
   warnings: SearchArticlesWarnings;
   errors: SearchArticlesErrors;
+  /** Present only when include_summaries is true; one entry per PMID, in order. */
+  summaries?: ArticleSummary[];
 }
 
 // ─── get_article_metadata ────────────────────────────────────────────────────
@@ -79,7 +91,12 @@ export interface ArticleMetadata {
   article_types: string[];
   language: string;
   citation: ArticleCitation;
+  /** One-line reference, e.g. "Jumper J, et al. Nature. 2021;596(7873):583-589. PMID: 34265844. doi:10.1038/s41586-021-03819-2". */
+  citation_text: string;
 }
+
+/** An article as parsed from PubMed XML, before the tool adds citation_text. */
+export type ParsedPubmedArticle = Omit<ArticleMetadata, 'citation_text'>;
 
 export interface GetArticleMetadataResponse {
   articles: ArticleMetadata[];
