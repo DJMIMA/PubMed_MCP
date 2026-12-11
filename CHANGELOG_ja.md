@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-12
+
 ### 追加
 
 - `get_article_metadata`（`pubmed metadata`）が、GeneReviews や StatPearls の項目のような書籍・書籍の章も返すようになりました。`journal` と `citation` は空になり、`book` に書名・出版者・年・NCBI Bookshelf のアクセッション番号・編者が入ります。`citation_text` は `Langer K, et al. Bloom Syndrome. In: Adam MP, et al, editors. GeneReviews®. Seattle (WA): University of Washington, Seattle; 1993-2026. PMID: 20301572` の形になります。これまでは、こうした記録は結果から抜けていました。（[#81](https://github.com/DJMIMA/PubMed_MCP/issues/81)）
@@ -120,7 +122,8 @@ npm パッケージ [`@djmima/pubmed-mcp`](https://www.npmjs.com/package/@djmima
 - 同じツールをシェルから実行する `pubmed` CLI と、エージェント向けの Skill（`skills/pubmed-cli`）
 - MIT License
 
-[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.4...v1.3.0
 [1.2.4]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.2...v1.2.3
