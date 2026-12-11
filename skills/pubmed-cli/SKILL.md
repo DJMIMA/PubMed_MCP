@@ -74,6 +74,8 @@ jq -r '.articles[] | select(.article_types | index("Review")) | .identifiers.pmi
 jq -r '.pmids[]' search.json | pubmed copyright - -o rights.json
 jq -r '.statuses[] | select(.has_full_text) | .pmcid' rights.json | pubmed fulltext - -o full.json
 jq -r '.articles[] | select(.identifiers.pmcid == "PMC8371605") | .full_text' full.json | grep -n -i -C1 'resistance'
+# Several terms at once: use one pattern with alternation. Git Bash's grep 3.0 aborts on -i with more than one -e.
+jq -r '.articles[0].full_text' full.json | grep -n -i -E 'resistance|relapse'
 jq -r '.articles[0].full_text' full.json | grep -A 20 '^Table 3'   # a table, row by row
 jq -r '.articles[0].references[]' full.json | grep '^9\.'          # reference 9
 

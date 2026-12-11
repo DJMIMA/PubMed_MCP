@@ -11,6 +11,7 @@
 
 - `get_article_metadata`（`pubmed metadata`）が、GeneReviews や StatPearls の項目のような書籍・書籍の章も返すようになりました。`journal` と `citation` は空になり、`book` に書名・出版者・年・NCBI Bookshelf のアクセッション番号・編者が入ります。`citation_text` は `Langer K, et al. Bloom Syndrome. In: Adam MP, et al, editors. GeneReviews®. Seattle (WA): University of Washington, Seattle; 1993-2026. PMID: 20301572` の形になります。これまでは、こうした記録は結果から抜けていました。（[#81](https://github.com/DJMIMA/PubMed_MCP/issues/81)）
 - `get_article_metadata` が `errors` を返すようになりました。存在しない PMID など、PubMed が返さなかった PMID ごとに `{ pmid, error }` を1件入れます。`pubmed metadata` は、こうした PMID を stderr にも出します。（[#81](https://github.com/DJMIMA/PubMed_MCP/issues/81)）
+- `pubmed-cli` スキルに、全文から複数の語を一度に探すときは1つのパターンに交替でまとめる（`grep -i -E 'a|b'`）例を加えました。Git for Windows に同梱の grep 3.0 は、`-i` と複数の `-e` を併用すると異常終了します。（[#83](https://github.com/DJMIMA/PubMed_MCP/issues/83)）
 
 ### 変更
 
