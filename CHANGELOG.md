@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-12
+
 ### Added
 
 - `get_article_metadata` (`pubmed metadata`) returns books and book chapters, such as GeneReviews and StatPearls entries. Their `journal` and `citation` are empty, `book` gives the book title, publisher, years, NCBI Bookshelf accession, and editors, and `citation_text` follows the form `Langer K, et al. Bloom Syndrome. In: Adam MP, et al, editors. GeneReviews®. Seattle (WA): University of Washington, Seattle; 1993-2026. PMID: 20301572`. These records used to be left out of the results. ([#81](https://github.com/DJMIMA/PubMed_MCP/issues/81))
@@ -120,7 +122,8 @@ The first release, published to npm as [`@djmima/pubmed-mcp`](https://www.npmjs.
 - The `pubmed` CLI, which runs the same tools from the shell, and an agent skill (`skills/pubmed-cli`)
 - MIT License
 
-[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.4...v1.3.0
 [1.2.4]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.2...v1.2.3
