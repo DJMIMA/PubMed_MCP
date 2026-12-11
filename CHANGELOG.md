@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `get_article_metadata` (`pubmed metadata`) returns books and book chapters, such as GeneReviews and StatPearls entries. Their `journal` and `citation` are empty, `book` gives the book title, publisher, years, NCBI Bookshelf accession, and editors, and `citation_text` follows the form `Langer K, et al. Bloom Syndrome. In: Adam MP, et al, editors. GeneReviews®. Seattle (WA): University of Washington, Seattle; 1993-2026. PMID: 20301572`. These records used to be left out of the results. ([#81](https://github.com/DJMIMA/PubMed_MCP/issues/81))
 - `get_article_metadata` returns `errors`, one `{ pmid, error }` entry for each requested PMID that PubMed did not return, for example one that does not exist. `pubmed metadata` also names these PMIDs on stderr. ([#81](https://github.com/DJMIMA/PubMed_MCP/issues/81))
+- The `pubmed-cli` skill shows how to search full text for several terms at once with one alternation pattern (`grep -i -E 'a|b'`), and notes that the grep 3.0 bundled with Git for Windows aborts when `-i` is combined with more than one `-e`. ([#83](https://github.com/DJMIMA/PubMed_MCP/issues/83))
 
 ### Changed
 
