@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-14
+
 ### Added
 
 - Releases publish a Docker image, `ghcr.io/djmima/pubmed-mcp`, for amd64 and arm64. It starts in HTTP mode by default, and in stdio mode when `PORT` is empty (`docker run --rm -i -e PORT= ghcr.io/djmima/pubmed-mcp`).
@@ -132,7 +134,8 @@ The first release, published to npm as [`@djmima/pubmed-mcp`](https://www.npmjs.
 - The `pubmed` CLI, which runs the same tools from the shell, and an agent skill (`skills/pubmed-cli`)
 - MIT License
 
-[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.4...v1.3.0
 [1.2.4]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.3...v1.2.4
