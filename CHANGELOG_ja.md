@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-14
+
 ### 追加
 
 - リリース時に Docker イメージ `ghcr.io/djmima/pubmed-mcp`（amd64 と arm64）を公開するようにしました。既定では HTTP モードで、`PORT` を空にすると stdio モードで起動します（`docker run --rm -i -e PORT= ghcr.io/djmima/pubmed-mcp`）。
@@ -132,7 +134,8 @@ npm パッケージ [`@djmima/pubmed-mcp`](https://www.npmjs.com/package/@djmima
 - 同じツールをシェルから実行する `pubmed` CLI と、エージェント向けの Skill（`skills/pubmed-cli`）
 - MIT License
 
-[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.4...v1.3.0
 [1.2.4]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.3...v1.2.4
