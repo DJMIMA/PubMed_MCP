@@ -111,6 +111,28 @@ and uninstall with `npm rm -g @djmima/pubmed-mcp`.
 
 If you want to modify the source code, see [Building from source](#building-from-source).
 
+### Docker image
+
+Each release is also published as a Docker image, `ghcr.io/djmima/pubmed-mcp` (amd64 and arm64). Use it if you prefer not to install Node.js, or to run the server in HTTP mode.
+To stay on one version, replace `latest` with a version number such as `X.Y.Z`.
+
+```bash
+# stdio mode: the empty PORT switches off HTTP mode, which is the image's default
+docker run --rm -i -e PORT= -e NCBI_API_KEY=your_api_key_here ghcr.io/djmima/pubmed-mcp:latest
+
+# HTTP mode: needs the OAuth variables, and an HTTPS endpoint in front of the port
+docker run -d -p 127.0.0.1:8080:8080 \
+  -e NCBI_API_KEY=your_api_key_here \
+  -e OAUTH_ISSUER=https://YOUR_AUTH_SERVER \
+  -e OAUTH_JWKS_URL=https://YOUR_AUTH_SERVER/oauth2/jwks \
+  -e MCP_RESOURCE_URL=https://YOUR_DOMAIN/mcp \
+  -e ALLOWED_SUBJECTS=YOUR_USER_ID \
+  ghcr.io/djmima/pubmed-mcp:latest
+```
+
+For stdio mode, put `docker` as the command and the rest as the arguments in your MCP client's configuration.
+For HTTP mode, see [Choosing where to run the server](#choosing-where-to-run-the-server).
+
 ### Setting up an NCBI API key (recommended)
 
 With an API key, the rate limit goes from 3 to 8 req/s.
@@ -434,7 +456,7 @@ When using the Anthropic API, the caller prepares the token and passes it in.
 
 **If you have no preference, follow the steps below with Cloud Run as written.** Nothing in the server depends on Cloud Run, so it can also run on another container platform, a VPS, or your own server. The environment needs to meet these requirements:
 
-- It can run the Docker image built from this repository's `Dockerfile`, or Node.js 22 or later. With Node.js, set the environment variables and run `npx -y @djmima/pubmed-mcp@latest`
+- It can run the published [Docker image](#docker-image) (or one you build from this repository's `Dockerfile`), or Node.js 22 or later. With Node.js, set the environment variables and run `npx -y @djmima/pubmed-mcp@latest`
 - It can pass `PORT`, the four OAuth variables, and, if you use one, `NCBI_API_KEY` as [environment variables](#environment-variables). Keep the API key in the platform's secret store if it has one
 - Clients can reach it at an **HTTPS** URL. The server itself speaks plain HTTP, so put the platform's HTTPS endpoint or a reverse proxy in front of it, and do not expose its port directly
 - `/mcp` and `/.well-known/oauth-protected-resource` are reachable at the root of the domain, and the proxy passes the `Authorization` header through
@@ -799,6 +821,8 @@ npm run lint       # Run ESLint
 
 ### Releasing to npm (for maintainers)
 
+A Release also publishes the Docker image to GitHub Container Registry; see the end of this section.
+
 Publishing a Release on GitHub makes [`.github/workflows/release.yml`](.github/workflows/release.yml) stage a publish to npm ([staged publishing](https://docs.npmjs.com/staged-publishing/)).
 The new version is not published until a maintainer approves it on npmjs.com with 2FA. This way, a compromised workflow or dependency cannot publish on its own.
 Because the workflow uses npm [Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) (OIDC), no npm token is stored in the repository.
@@ -821,6 +845,10 @@ The first release is published by hand, because Trusted Publishing can't be conf
 2. In the package settings on npmjs.com → **Trusted Publisher**, choose GitHub Actions and register the repository `DJMIMA/PubMed_MCP` and the workflow `release.yml`.
    Under **Allowed actions**, allow only `npm stage publish` (always allowed); do not allow `npm publish` or `npm dist-tag`
 3. On the same settings page, under **Publishing access**, choose **Require two-factor authentication and disallow tokens**
+
+After the npm job succeeds, the same workflow builds the Docker image and pushes it to `ghcr.io/djmima/pubmed-mcp` with the tags `X.Y.Z`, `X.Y`, and `latest`. It needs no extra secrets.
+Unlike npm, there is no approval step, so the image is available before you approve the npm version.
+After the first push, open the package's settings on GitHub and change its visibility to **Public** (new packages start private).
 
 ---
 

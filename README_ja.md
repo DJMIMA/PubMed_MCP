@@ -111,6 +111,28 @@ npm install -g @djmima/pubmed-mcp
 
 ソースコードを修正して使いたい場合は「[ソースからビルドする](#ソースからビルドする)」を参照してください。
 
+### Docker イメージ
+
+リリースごとに Docker イメージ `ghcr.io/djmima/pubmed-mcp`（amd64 と arm64）も公開しています。Node.js をインストールせずに使いたい場合や、HTTP モードで動かす場合に使えます。
+バージョンを固定するには、`latest` を `X.Y.Z` のようなバージョン番号に置き換えてください。
+
+```bash
+# stdio モード: イメージの既定は HTTP モードなので、PORT を空にして切り替える
+docker run --rm -i -e PORT= -e NCBI_API_KEY=your_api_key_here ghcr.io/djmima/pubmed-mcp:latest
+
+# HTTP モード: OAuth の環境変数と、ポートの前に置く HTTPS エンドポイントが必要
+docker run -d -p 127.0.0.1:8080:8080 \
+  -e NCBI_API_KEY=your_api_key_here \
+  -e OAUTH_ISSUER=https://YOUR_AUTH_SERVER \
+  -e OAUTH_JWKS_URL=https://YOUR_AUTH_SERVER/oauth2/jwks \
+  -e MCP_RESOURCE_URL=https://YOUR_DOMAIN/mcp \
+  -e ALLOWED_SUBJECTS=YOUR_USER_ID \
+  ghcr.io/djmima/pubmed-mcp:latest
+```
+
+stdio モードで使うときは、MCP クライアントの設定で `docker` をコマンドに、残りを引数に指定します。
+HTTP モードについては「[動作環境の選択](#動作環境の選択)」を参照してください。
+
 ### NCBI API キーの設定（推奨）
 
 APIキーを取得するとレートリミットが 3 → 8 req/s に向上します。
@@ -434,7 +456,7 @@ Anthropic API から使う場合は、呼び出し側でトークンを用意し
 
 **特にこだわりがなければ、以下の手順どおりに Cloud Run を使ってください。** サーバーは Cloud Run に依存していないので、ほかのコンテナ実行サービス、VPS、自前のサーバーなどでも動かせます。必要な条件は次のとおりです。
 
-- このリポジトリの `Dockerfile` から作った Docker イメージか、Node.js 22 以上を実行できる。Node.js の場合は、環境変数を設定して `npx -y @djmima/pubmed-mcp@latest` を実行します
+- 公開している [Docker イメージ](#docker-イメージ)（またはこのリポジトリの `Dockerfile` から作ったもの）か、Node.js 22 以上を実行できる。Node.js の場合は、環境変数を設定して `npx -y @djmima/pubmed-mcp@latest` を実行します
 - `PORT`、OAuth 関連の 4 つの変数、（使う場合は）`NCBI_API_KEY` を[環境変数](#環境変数)として渡せる。API キーは、シークレット管理機能があればそこに保存してください
 - クライアントから **HTTPS** の URL で接続できる。サーバー自体は暗号化なしの HTTP で通信するため、実行サービスの HTTPS エンドポイントかリバースプロキシを前に置き、サーバーのポートは直接公開しないでください
 - `/mcp` と `/.well-known/oauth-protected-resource` にドメインの直下でアクセスでき、プロキシが `Authorization` ヘッダーをそのまま渡す
@@ -799,6 +821,8 @@ npm run lint       # ESLint を実行
 
 ### npm へのリリース（メンテナー向け）
 
+Release を公開すると、Docker イメージも GitHub Container Registry に公開されます。詳しくはこの節の最後を参照してください。
+
 GitHub で Release を公開すると、[`.github/workflows/release.yml`](.github/workflows/release.yml) が npm に公開を申請します（[staged publishing](https://docs.npmjs.com/staged-publishing/)）。
 メンテナーが npmjs.com で 2FA を使って承認するまで、新しいバージョンは公開されません。ワークフローや依存パッケージが乗っ取られても、それだけでは公開できないようにするためです。
 npm の [Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)（OIDC）を使うため、npm のトークンはリポジトリに保存しません。
@@ -821,6 +845,10 @@ npm の [Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)（OIDC�
 2. npmjs.com のパッケージ設定 → **Trusted Publisher** で GitHub Actions を選び、リポジトリ `DJMIMA/PubMed_MCP`、ワークフロー `release.yml` を登録する。
    **Allowed actions** は `npm stage publish`（常に許可）だけにし、`npm publish` と `npm dist-tag` は許可しない
 3. 同じ設定画面の **Publishing access** で **Require two-factor authentication and disallow tokens** を選ぶ
+
+npm のジョブが成功すると、同じワークフローが Docker イメージをビルドし、`X.Y.Z`・`X.Y`・`latest` のタグで `ghcr.io/djmima/pubmed-mcp` にプッシュします。追加のシークレットは不要です。
+npm と違って承認の手順はないため、イメージは npm で承認するより前に公開されます。
+最初のプッシュのあと、GitHub でパッケージの設定を開き、公開範囲を **Public** に変更してください（新しいパッケージは非公開で作られます）。
 
 ---
 

@@ -17,12 +17,12 @@ This file provides guidance for AI assistants (Codex and others) working in this
 ```
 PubMed_MCP/
 ├── AGENTS.md              # This file (CLAUDE.md holds the same guidance for Claude)
-├── .github/workflows/     # ci.yml (typecheck, lint, test, build), audit.yml (npm audit), release.yml (npm stage publish)
+├── .github/workflows/     # ci.yml (typecheck, lint, test, build, Docker image), audit.yml (npm audit), release.yml (npm stage publish, Docker image)
 ├── .github/dependabot.yml # Weekly update PRs for npm, GitHub Actions, and the Docker base image
 ├── skills/pubmed-cli/SKILL.md  # Agent skill for the pubmed CLI
 ├── README.md, README_ja.md  # User docs (English, Japanese)
 ├── CHANGELOG.md, CHANGELOG_ja.md  # Release notes (English, Japanese; Keep a Changelog)
-├── Dockerfile             # Cloud Run image (HTTP mode)
+├── Dockerfile             # Image for Cloud Run and GHCR (HTTP mode by default; stdio with an empty PORT)
 ├── src/
 │   ├── index.ts           # Entrypoint: stdio, or HTTP when PORT is set
 │   ├── http.ts            # Express app for HTTP mode
@@ -147,9 +147,10 @@ To run the MCP server locally with Codex Desktop or another MCP client, configur
 
 ## Continuous Integration
 
-- `.github/workflows/ci.yml` runs `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` on every pull request and on pushes to `main`.
+- `.github/workflows/ci.yml` runs `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` on every pull request and on pushes to `main`. A second job builds the Docker image on amd64 and arm64 and checks that it starts in stdio and HTTP mode.
 - `.github/workflows/audit.yml` runs `npm audit --omit=dev --audit-level=high` on pull requests, on pushes to `main`, and weekly. A newly published advisory can fail it without any code change; fix the dependencies rather than changing the threshold.
 - `.github/dependabot.yml` opens weekly update PRs for npm packages (minor and patch grouped; major `@types/node` versions are ignored so that it stays on the oldest supported Node.js major in `engines`), GitHub Actions (grouped; SHA pins and their version comments are updated together), and the Docker base image (major Node.js versions are ignored; move to a new LTS by hand). Each PR runs CI like any other.
+- After the npm job, `.github/workflows/release.yml` also publishes the Docker image to `ghcr.io/djmima/pubmed-mcp` (amd64 and arm64; tags such as `1.2.3`, `1.2`, and `latest`) with the workflow's own `GITHUB_TOKEN`. Unlike npm, the image goes live without an approval step.
 - `.github/workflows/release.yml` stages a publish to npm when a GitHub Release is published, using npm trusted publishing (OIDC; no token in the repository). The version goes live only after a maintainer approves it on npmjs.com with 2FA; the trusted publisher allows `npm stage publish` only. The release tag must be `v` plus the `package.json` version, and the workflow skips publishing when that version is already on npm. The workflow runs typecheck, lint, tests, and build itself before staging (`prepublishOnly` also runs them for a manual `npm publish`). Only `dist/`, `skills/`, `README_ja.md`, `CHANGELOG.md`, and `CHANGELOG_ja.md` (plus `README.md` and `LICENSE`, which npm always includes) go into the package, as set by `files` in `package.json`.
 
 ---

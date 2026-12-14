@@ -5,6 +5,9 @@ name: Release
 # compromised workflow cannot publish on its own. Uses npm trusted publishing
 # (OIDC), so no npm token is stored in the repository; the trusted publisher
 # for @djmima/pubmed-mcp must point at this workflow file.
+#
+# Then publishes the Docker image to GitHub Container Registry. Unlike npm,
+# this has no approval step: the image is public as soon as the jobs finish.
 
 on:
   release:
@@ -12,11 +15,13 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,3 +64,52 @@ jobs:
           npm run build
       - run: npm stage publish
         if: steps.published.outputs.skip != 'true'
+
+  # Each architecture is built on its own native runner, with the same command
+  # as in ci.yml, and pushed under a tag such as 1.2.3-amd64.
+  docker-build:
+    needs: publish # so the tag and the code are checked first
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      IMAGE: ghcr.io/djmima/pubmed-mcp
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t "$IMAGE:${GITHUB_REF_NAME#v}-$ARCH" .
+      - name: Log in to GitHub Container Registry
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - run: docker push "$IMAGE:${GITHUB_REF_NAME#v}-$ARCH"
+
+  # Joins the two into the multi-architecture tags that users pull.
+  docker-publish:
+    needs: docker-build
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    env:
+      IMAGE: ghcr.io/djmima/pubmed-mcp
+    steps:
+      - name: Log in to GitHub Container Registry
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Publish the version, minor, and latest tags
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          docker buildx imagetools create \
+            -t "$IMAGE:$version" -t "$IMAGE:${version%.*}" -t "$IMAGE:latest" \
+            "$IMAGE:$version-amd64" "$IMAGE:$version-arm64"

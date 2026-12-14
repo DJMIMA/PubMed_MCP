@@ -24,3 +24,36 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  # Builds the image for both architectures that release.yml publishes and
+  # checks that it starts in both modes.
+  docker:
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t pubmed-mcp .
+      - name: Check stdio mode
+        run: |
+          request='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}'
+          echo "$request" | timeout 30 docker run --rm -i -e PORT= pubmed-mcp | tee response.json
+          jq -e '.result.serverInfo.name' response.json
+      - name: Check HTTP mode
+        run: |
+          docker run -d --name http -p 127.0.0.1:8080:8080 \
+            -e OAUTH_ISSUER=https://auth.example.test \
+            -e OAUTH_JWKS_URL=https://auth.example.test/jwks \
+            -e MCP_RESOURCE_URL=http://localhost:8080/mcp \
+            -e ALLOWED_SUBJECTS=placeholder \
+            pubmed-mcp
+          curl -sS --fail --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8080/health
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/mcp)
+          echo "POST /mcp without a token: $status"
+          test "$status" = 401
+      - name: Show the HTTP server log
+        if: failure()
+        run: docker logs http

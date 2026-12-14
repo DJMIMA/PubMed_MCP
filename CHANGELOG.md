@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Releases publish a Docker image, `ghcr.io/djmima/pubmed-mcp`, for amd64 and arm64. It starts in HTTP mode by default, and in stdio mode when `PORT` is empty (`docker run --rm -i -e PORT= ghcr.io/djmima/pubmed-mcp`).
+
 ### Changed
 
 - In HTTP mode, the startup log shows the configured `OAUTH_ISSUER` instead of always saying "WorkOS AuthKit".
