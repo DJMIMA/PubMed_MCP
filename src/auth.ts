@@ -2,9 +2,10 @@
  * OAuth 2.0 resource-server enforcement for HTTP mode.
  *
  * The MCP server acts as an OAuth 2.0 *resource server* (RFC 9728 /
- * MCP authorization spec 2025-06-18). A managed authorization server
- * (WorkOS AuthKit) runs Dynamic Client Registration (so claude.ai can register
- * itself) and issues signed JWT access tokens. This module:
+ * MCP authorization spec 2025-06-18). An external authorization server, chosen
+ * with the environment variables below, handles login and issues signed JWT
+ * access tokens. Nothing here is specific to one provider; the README uses
+ * WorkOS AuthKit as its example. This module:
  *
  *   1. Advertises the authorization server via Protected Resource Metadata at
  *      /.well-known/oauth-protected-resource
@@ -16,7 +17,7 @@
  *      to everyone who can sign in to the authorization server.
  *
  * Required environment variables (copy issuer/jwks from the provider's
- *   https://<your-authkit-domain>/.well-known/oauth-authorization-server ):
+ *   https://<your-auth-server>/.well-known/oauth-authorization-server ):
  *   OAUTH_ISSUER      — `issuer` from that document
  *   OAUTH_JWKS_URL    — `jwks_uri` from that document
  *   MCP_RESOURCE_URL  — public URL of this server's MCP endpoint, exactly as

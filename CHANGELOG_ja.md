@@ -7,6 +7,12 @@
 
 ## [Unreleased]
 
+### 変更
+
+- HTTP モードの起動ログに、常に「WorkOS AuthKit」と出す代わりに、設定した `OAUTH_ISSUER` を表示するようにしました。
+- HTTP モードで WorkOS AuthKit 以外の認可サーバーも使えることと、その条件を README に書きました。設定手順の例は引き続き WorkOS AuthKit です。
+- HTTP モードを Google Cloud Run 以外の環境でも動かせることと、その条件を README に書きました。デプロイ手順の例は引き続き Cloud Run です。
+
 ## [1.4.0] - 2026-12-12
 
 ### 追加

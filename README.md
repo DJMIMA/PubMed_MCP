@@ -240,8 +240,8 @@ response = client.beta.messages.create(
 )
 ```
 
-The MCP connector in the Anthropic API can only connect to remote servers exposed over HTTP, so you need to deploy to Cloud Run first.
-See [Deploying to Google Cloud Run](#deploying-to-google-cloud-run) for deployment, and [Client connection settings](#client-connection-settings) for getting an access token.
+The MCP connector in the Anthropic API can only connect to remote servers exposed over HTTP, so you need to deploy the server first.
+See [Deploying to Google Cloud Run](#deploying-to-google-cloud-run) for deployment (Cloud Run is an example; [other environments](#choosing-where-to-run-the-server) work too), and [Client connection settings](#client-connection-settings) for getting an access token.
 
 ---
 
@@ -390,7 +390,7 @@ in `~/.claude/settings.json` (if you already have settings, append to the array)
 
 Notes:
 
-- The CLI works only where a shell is available (Claude Code, Codex, and so on). From claude.ai chats or from a custom connector deployed on Cloud Run, keep using the MCP server.
+- The CLI works only where a shell is available (Claude Code, Codex, and so on). From claude.ai chats or from a custom connector (a server deployed in HTTP mode), keep using the MCP server.
 - NCBI rate limits apply per process. Running several `pubmed` processes in parallel can exceed the limit in total, so pass IDs together in a single run.
 - On Windows, run pipelines in Git Bash or PowerShell 7. In Windows PowerShell 5.1, `>` saves files as UTF-16, so use `-o` instead.
 
@@ -398,12 +398,14 @@ Notes:
 
 ## Deploying to Google Cloud Run
 
-The server can be deployed to Google Cloud Run as a Docker container.
+To use the server from claude.ai, the Claude mobile app, or the Anthropic API, run it in HTTP mode at a public URL.
+This section uses Google Cloud Run as an example, deploying the server as a Docker container; to run it elsewhere, see [Choosing where to run the server](#choosing-where-to-run-the-server).
 When the `PORT` environment variable is set, it starts in HTTP mode automatically and talks to MCP clients over the Streamable HTTP transport.
 
 In HTTP mode, `/mcp` is **protected by OAuth 2.0**. The server acts as an OAuth resource server and,
 for every request, verifies the Bearer token's (JWT's) signature, issuer (`iss`), audience (`aud`), and expiry against the authorization server's public keys (JWKS).
-The login screen and token issuance are handled by an external authorization server (here, WorkOS AuthKit).
+The login screen and token issuance are handled by an external authorization server of your choice.
+The steps below use WorkOS AuthKit as an example; to use another one, see [Choosing an authorization server](#choosing-an-authorization-server).
 
 Cloud Run itself is exposed with `--allow-unauthenticated`. Cloud Run's IAM authentication (including IAP) is incompatible with connections from claude.ai,
 so access control is done by OAuth in the app rather than by Cloud Run.
@@ -416,7 +418,7 @@ so access control is done by OAuth in the app rather than by Cloud Run.
 
 ```
 Claude (Web / Desktop / mobile), Claude Code, Anthropic API
-        │  Authorization: Bearer <access token issued by WorkOS AuthKit>
+        │  Authorization: Bearer <access token issued by the authorization server>
         ▼
   Cloud Run (--allow-unauthenticated)
         │  /mcp verifies the JWT and limits users with ALLOWED_SUBJECTS
@@ -428,11 +430,39 @@ The Claude apps and Claude Code follow the metadata from the 401 response (`WWW-
 to find the authorization server, and get a token after a login in the browser.
 When using the Anthropic API, the caller prepares the token and passes it in.
 
+### Choosing where to run the server
+
+**If you have no preference, follow the steps below with Cloud Run as written.** Nothing in the server depends on Cloud Run, so it can also run on another container platform, a VPS, or your own server. The environment needs to meet these requirements:
+
+- It can run the Docker image built from this repository's `Dockerfile`, or Node.js 22 or later. With Node.js, set the environment variables and run `npx -y @djmima/pubmed-mcp@latest`
+- It can pass `PORT`, the four OAuth variables, and, if you use one, `NCBI_API_KEY` as [environment variables](#environment-variables). Keep the API key in the platform's secret store if it has one
+- Clients can reach it at an **HTTPS** URL. The server itself speaks plain HTTP, so put the platform's HTTPS endpoint or a reverse proxy in front of it, and do not expose its port directly
+- `/mcp` and `/.well-known/oauth-protected-resource` are reachable at the root of the domain, and the proxy passes the `Authorization` header through
+- claude.ai and the Anthropic API connect from Anthropic's servers, so for them the URL must be reachable from the internet
+
+Then replace the Google Cloud steps (1–4 and 6) with the equivalent ones for your environment, and set `MCP_RESOURCE_URL` to its public URL ending in `/mcp`. Steps 5, 7, and 8 still apply, apart from the `gcloud` commands in them.
+If you run several instances, see [Setting up an NCBI API key](#setting-up-an-ncbi-api-key-recommended) about the rate limit. Only Cloud Run has been tested.
+
+### Choosing an authorization server
+
+**If you have no preference, follow the steps below with WorkOS AuthKit as written.** The server's code is not tied to WorkOS: the environment variables decide which authorization server it trusts (one at a time).
+To use another one, check that it meets these requirements:
+
+- It issues access tokens as **signed JWTs** that contain `exp` and `sub`, and publishes its public keys at a JWKS URL. Opaque access tokens, which Google for example normally issues, cannot be verified
+- It can put `MCP_RESOURCE_URL` in the token's `aud` (the setting may be called a resource indicator, audience, or API identifier)
+- MCP clients can find its endpoints from its public metadata (`/.well-known/oauth-authorization-server` or `/.well-known/openid-configuration`)
+- MCP clients can be registered with it. With **Dynamic Client Registration**, clients such as claude.ai register themselves. Without it, register the client in advance and enter its client ID (and secret, if any) in the MCP client
+
+Then do the equivalent settings in step 5 and use that server's `issuer` and `jwks_uri` in step 6. The remaining steps are the same, except that the login screen and the form of the `sub` values differ.
+Only WorkOS AuthKit has been tested with this server.
+
+Authentication cannot be turned off in HTTP mode. To use the tools without authentication, use stdio mode on your own machine.
+
 ### Prerequisites
 
-- A Google Cloud project (with billing enabled)
+- A Google Cloud project (with billing enabled; this and the gcloud CLI are not needed if you run the server elsewhere)
 - [gcloud CLI](https://cloud.google.com/sdk/docs/install) installed and logged in
-- A [WorkOS](https://workos.com/) account (AuthKit is used as the OAuth authorization server)
+- A [WorkOS](https://workos.com/) account (the example uses its AuthKit as the OAuth authorization server; not needed if you use another one)
 
 ### Step 1 — Set up the project and APIs
 
@@ -495,7 +525,7 @@ docker build -t asia-northeast1-docker.pkg.dev/MY_PROJECT_ID/pubmed-mcp/server:l
 docker push asia-northeast1-docker.pkg.dev/MY_PROJECT_ID/pubmed-mcp/server:latest
 ```
 
-### Step 5 — Set up the OAuth authorization server (WorkOS AuthKit)
+### Step 5 — Set up the OAuth authorization server (example: WorkOS AuthKit)
 
 First, decide the public URL of the MCP endpoint. Cloud Run services are assigned a URL of the form
 `https://SERVICE_NAME-PROJECT_NUMBER.REGION.run.app`, so you can determine it before deploying.
@@ -550,7 +580,7 @@ gcloud run deploy pubmed-mcp \
 | `OAUTH_ISSUER` | The `issuer` from the authorization server metadata. It is compared with the token's `iss` exactly, so copy it as-is, including whether it has a trailing `/` |
 | `OAUTH_JWKS_URL` | The `jwks_uri` from the same metadata: the URL of the public keys used to verify token signatures |
 | `MCP_RESOURCE_URL` | The MCP endpoint URL you decided in step 5. It is compared with the token's `aud`, and published as `resource` in `/.well-known/oauth-protected-resource` |
-| `ALLOWED_SUBJECTS` | A comma-separated list of user IDs (the token's `sub`) allowed to connect. Required: without it, every user who can get a valid token from AuthKit could connect |
+| `ALLOWED_SUBJECTS` | A comma-separated list of user IDs (the token's `sub`) allowed to connect. Required: without it, every user who can get a valid token from the authorization server could connect |
 
 If any of `OAUTH_ISSUER`, `OAUTH_JWKS_URL`, `MCP_RESOURCE_URL`, or `ALLOWED_SUBJECTS` is missing, the server exits at startup with
 `Missing required environment variable: ...` and the deployment fails. If it fails, look for this message in the Cloud Run logs

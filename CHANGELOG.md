@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- In HTTP mode, the startup log shows the configured `OAUTH_ISSUER` instead of always saying "WorkOS AuthKit".
+- The README explains that HTTP mode works with authorization servers other than WorkOS AuthKit and lists the requirements they must meet. The setup steps still use WorkOS AuthKit as the example.
+- The README explains that HTTP mode can run in environments other than Google Cloud Run and lists the requirements. The deployment steps still use Cloud Run as the example.
+
 ## [1.4.0] - 2026-12-12
 
 ### Added
