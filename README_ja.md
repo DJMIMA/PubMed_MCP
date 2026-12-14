@@ -240,8 +240,8 @@ response = client.beta.messages.create(
 )
 ```
 
-Anthropic API の MCP コネクタは HTTP で公開されたリモートサーバーにしか接続できないため、先に Cloud Run へデプロイしておく必要があります。
-デプロイ方法は後述の「[Google Cloud Run へのデプロイ](#google-cloud-run-へのデプロイ)」、アクセストークンの取得方法は「[クライアント別の接続設定](#クライアント別の接続設定)」を参照してください。
+Anthropic API の MCP コネクタは HTTP で公開されたリモートサーバーにしか接続できないため、先にサーバーをデプロイしておく必要があります。
+デプロイ方法は後述の「[Google Cloud Run へのデプロイ](#google-cloud-run-へのデプロイ)」（Cloud Run は例で、[ほかの環境](#動作環境の選択)でも動きます）、アクセストークンの取得方法は「[クライアント別の接続設定](#クライアント別の接続設定)」を参照してください。
 
 ---
 
@@ -390,7 +390,7 @@ Claude Code でコマンドを実行するたびに許可を求められない�
 
 注意点:
 
-- CLI はシェルを実行できる環境（Claude Code、Codex など）でしか使えません。claude.ai のチャットや、Cloud Run にデプロイしたカスタムコネクタからは、これまでどおり MCP サーバーを使ってください。
+- CLI はシェルを実行できる環境（Claude Code、Codex など）でしか使えません。claude.ai のチャットや、カスタムコネクタ（HTTP モードでデプロイしたサーバー）からは、これまでどおり MCP サーバーを使ってください。
 - NCBI のレート制限はプロセスごとにかかります。`pubmed` を並列で複数起動すると合計で上限を超えるため、ID はまとめて 1 回の実行で渡してください。
 - Windows では Git Bash か PowerShell 7 でパイプラインを実行してください。Windows PowerShell 5.1 の `>` はファイルを UTF-16 で保存するため、代わりに `-o` を使ってください。
 
@@ -398,12 +398,14 @@ Claude Code でコマンドを実行するたびに許可を求められない�
 
 ## Google Cloud Run へのデプロイ
 
-このサーバーは Docker コンテナとして Google Cloud Run にデプロイできます。
+claude.ai、Claude のモバイルアプリ、Anthropic API から使うには、サーバーを HTTP モードで動かし、公開 URL で接続できるようにします。
+ここでは例として、Docker コンテナとして Google Cloud Run にデプロイします。ほかの環境で動かす場合は「[動作環境の選択](#動作環境の選択)」を参照してください。
 `PORT` 環境変数が設定されると自動的に HTTP モードで起動し、Streamable HTTP トランスポートで MCP クライアントと通信します。
 
 HTTP モードの `/mcp` は **OAuth 2.0 で保護** されています。サーバーは OAuth のリソースサーバーとして動作し、
 リクエストごとに Bearer トークン（JWT）の署名・発行者（`iss`）・対象（`aud`）・有効期限を、認可サーバーの公開鍵（JWKS）で検証します。
-ログイン画面やトークンの発行は外部の認可サーバーが担当します（ここでは WorkOS AuthKit を使います）。
+ログイン画面やトークンの発行は外部の認可サーバーが担当し、どの認可サーバーを使うかは選べます。
+以下の手順では例として WorkOS AuthKit を使います。ほかの認可サーバーを使う場合は「[認可サーバーの選択](#認可サーバーの選択)」を参照してください。
 
 Cloud Run 自体は `--allow-unauthenticated` で公開します。Cloud Run の IAM 認証（IAP を含む）は claude.ai からの接続と両立しないため、
 アクセス制御は Cloud Run ではなくアプリ側の OAuth で行います。
@@ -416,7 +418,7 @@ Cloud Run 自体は `--allow-unauthenticated` で公開します。Cloud Run の
 
 ```
 Claude（Web / Desktop / モバイル）・Claude Code・Anthropic API
-        │  Authorization: Bearer <WorkOS AuthKit が発行したアクセストークン>
+        │  Authorization: Bearer <認可サーバーが発行したアクセストークン>
         ▼
   Cloud Run（--allow-unauthenticated）
         │  /mcp で JWT を検証し、ALLOWED_SUBJECTS で利用者を限定
@@ -428,11 +430,39 @@ Claude の各アプリと Claude Code は、トークンなしのリクエスト
 メタデータをたどって認可サーバーを見つけ、ブラウザでのログインを経てトークンを取得します。
 Anthropic API から使う場合は、呼び出し側でトークンを用意して渡します。
 
+### 動作環境の選択
+
+**特にこだわりがなければ、以下の手順どおりに Cloud Run を使ってください。** サーバーは Cloud Run に依存していないので、ほかのコンテナ実行サービス、VPS、自前のサーバーなどでも動かせます。必要な条件は次のとおりです。
+
+- このリポジトリの `Dockerfile` から作った Docker イメージか、Node.js 22 以上を実行できる。Node.js の場合は、環境変数を設定して `npx -y @djmima/pubmed-mcp@latest` を実行します
+- `PORT`、OAuth 関連の 4 つの変数、（使う場合は）`NCBI_API_KEY` を[環境変数](#環境変数)として渡せる。API キーは、シークレット管理機能があればそこに保存してください
+- クライアントから **HTTPS** の URL で接続できる。サーバー自体は暗号化なしの HTTP で通信するため、実行サービスの HTTPS エンドポイントかリバースプロキシを前に置き、サーバーのポートは直接公開しないでください
+- `/mcp` と `/.well-known/oauth-protected-resource` にドメインの直下でアクセスでき、プロキシが `Authorization` ヘッダーをそのまま渡す
+- claude.ai と Anthropic API は Anthropic のサーバーから接続するため、これらで使う場合は URL にインターネットから接続できる
+
+そのうえで、Google Cloud 用の手順（ステップ 1〜4 と 6）を使う環境に合わせて読み替え、`MCP_RESOURCE_URL` にはその環境の公開 URL（末尾は `/mcp`）を設定します。ステップ 5・7・8 は、`gcloud` コマンドの部分を除いて同じです。
+複数のインスタンスで動かす場合のレートリミットは「[NCBI API キーの設定](#ncbi-api-キーの設定推奨)」を参照してください。動作を確認しているのは Cloud Run だけです。
+
+### 認可サーバーの選択
+
+**特にこだわりがなければ、以下の手順どおりに WorkOS AuthKit を使ってください。** サーバーのコードは WorkOS 専用ではなく、どの認可サーバーを信頼するかは環境変数で決まります（同時に使えるのは 1 つです）。
+ほかの認可サーバーを使う場合は、次の条件を満たすか確認してください。
+
+- アクセストークンを、`exp` と `sub` を含む**署名付き JWT** として発行し、公開鍵を JWKS の URL で公開している。不透明な（JWT ではない）アクセストークンは検証できません（例えば Google が通常発行するもの）
+- トークンの `aud` に `MCP_RESOURCE_URL` を入れられる（設定の名前は Resource Indicator、audience、API identifier などさまざまです）
+- MCP クライアントが、公開メタデータ（`/.well-known/oauth-authorization-server` または `/.well-known/openid-configuration`）からエンドポイントを見つけられる
+- MCP クライアントを登録できる。**Dynamic Client Registration** に対応していれば、claude.ai などのクライアントが自分で登録します。対応していなければ、クライアントを事前に登録し、その Client ID（あれば Secret も）を MCP クライアントに入力します
+
+そのうえで、ステップ 5 に相当する設定をその認可サーバーで行い、ステップ 6 ではその `issuer` と `jwks_uri` を使います。残りの手順は同じですが、ログイン画面と `sub` の値の形式は異なります。
+このサーバーとの組み合わせで動作を確認しているのは WorkOS AuthKit だけです。
+
+HTTP モードの認証は無効にできません。認証なしで使う場合は、自分の PC で stdio モードを使ってください。
+
 ### 前提条件
 
-- Google Cloud プロジェクト（課金が有効なもの）
+- Google Cloud プロジェクト（課金が有効なもの。ほかの環境で動かす場合は、これと gcloud CLI は不要）
 - [gcloud CLI](https://cloud.google.com/sdk/docs/install) インストール済み・ログイン済み
-- [WorkOS](https://workos.com/) アカウント（AuthKit を OAuth 認可サーバーとして使用）
+- [WorkOS](https://workos.com/) アカウント（例では AuthKit を OAuth 認可サーバーとして使用。ほかの認可サーバーを使う場合は不要）
 
 ### ステップ 1 — プロジェクトと API の準備
 
@@ -495,7 +525,7 @@ docker build -t asia-northeast1-docker.pkg.dev/MY_PROJECT_ID/pubmed-mcp/server:l
 docker push asia-northeast1-docker.pkg.dev/MY_PROJECT_ID/pubmed-mcp/server:latest
 ```
 
-### ステップ 5 — OAuth 認可サーバー（WorkOS AuthKit）を設定
+### ステップ 5 — OAuth 認可サーバーを設定（例: WorkOS AuthKit）
 
 まず MCP エンドポイントの公開 URL を決めます。Cloud Run のサービスには
 `https://サービス名-プロジェクト番号.リージョン.run.app` 形式の URL が割り当てられるため、デプロイ前に確定できます。
@@ -550,7 +580,7 @@ gcloud run deploy pubmed-mcp \
 | `OAUTH_ISSUER` | 認可サーバーメタデータの `issuer`。トークンの `iss` と完全一致で照合されるので、末尾の `/` の有無も含めてそのままコピーする |
 | `OAUTH_JWKS_URL` | 同じメタデータの `jwks_uri`。トークンの署名検証に使う公開鍵の URL |
 | `MCP_RESOURCE_URL` | ステップ 5 で決めた MCP エンドポイントの URL。トークンの `aud` と照合し、`/.well-known/oauth-protected-resource` の `resource` としても公開される |
-| `ALLOWED_SUBJECTS` | 接続を許可するユーザー ID（トークンの `sub`）のカンマ区切りリスト。必須（ないと、AuthKit で有効なトークンを取得できるユーザー全員が接続できてしまう） |
+| `ALLOWED_SUBJECTS` | 接続を許可するユーザー ID（トークンの `sub`）のカンマ区切りリスト。必須（ないと、認可サーバーで有効なトークンを取得できるユーザー全員が接続できてしまう） |
 
 `OAUTH_ISSUER`・`OAUTH_JWKS_URL`・`MCP_RESOURCE_URL`・`ALLOWED_SUBJECTS` のどれかが欠けていると、サーバーは起動時に
 `Missing required environment variable: ...` で終了し、デプロイは失敗します。失敗した場合は Cloud Run のログでこのメッセージを確認してください
