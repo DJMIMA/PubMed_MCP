@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### 追加
+
+- リリース時に Docker イメージ `ghcr.io/djmima/pubmed-mcp`（amd64 と arm64）を公開するようにしました。既定では HTTP モードで、`PORT` を空にすると stdio モードで起動します（`docker run --rm -i -e PORT= ghcr.io/djmima/pubmed-mcp`）。
+
 ### 変更
 
 - HTTP モードの起動ログに、常に「WorkOS AuthKit」と出す代わりに、設定した `OAUTH_ISSUER` を表示するようにしました。

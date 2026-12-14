@@ -15,6 +15,11 @@ RUN npm run build
 # ── Stage 2: 実行イメージ ─────────────────────────────────────────────────
 FROM node:24-slim
 
+# source は GHCR のパッケージをこのリポジトリに関連付ける
+LABEL org.opencontainers.image.source="https://github.com/DJMIMA/PubMed_MCP" \
+      org.opencontainers.image.description="MCP server for searching and reading PubMed and PubMed Central literature" \
+      org.opencontainers.image.licenses="MIT"
+
 WORKDIR /app
 
 # dumb-init: SIGTERM を正しくアプリへ転送し、Cloud Run のグレースフルシャットダウンを実現
@@ -28,11 +33,13 @@ RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
 # ビルド済み成果物をコピー
 COPY --from=builder /app/dist ./dist
+COPY LICENSE ./
 
 # root 以外のユーザーで実行（セキュリティベストプラクティス）
 USER 1000:1000
 
 # Cloud Run はデフォルトで 8080 番ポートを使用する
+# （stdio モードで使うときは docker run -i -e PORT= で空にする）
 EXPOSE 8080
 ENV PORT=8080
 # Express を本番モードにする（エラー応答にスタックトレースを含めない）
