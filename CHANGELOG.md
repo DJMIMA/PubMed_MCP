@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-15
+
 ### Changed
 
 - `pubmed convert` reads the ID type from the IDs when `--id-type` is not given: digits only are PMIDs, IDs starting with `PMC` are PMCIDs, and IDs starting with `10.` are DOIs. It used to treat every ID as a PMID and exit with status 2 for PMCIDs and DOIs. IDs of more than one type are still an error, and PMC IDs without the `PMC` prefix still need `--id-type pmcid`. When an ID does not fit the `--id-type` given, the error names the type it looks like. ([#90](https://github.com/DJMIMA/PubMed_MCP/issues/90))
@@ -142,7 +144,8 @@ The first release, published to npm as [`@djmima/pubmed-mcp`](https://www.npmjs.
 - The `pubmed` CLI, which runs the same tools from the shell, and an agent skill (`skills/pubmed-cli`)
 - MIT License
 
-[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.4...v1.3.0
