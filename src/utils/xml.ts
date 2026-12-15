@@ -437,8 +437,15 @@ function parsePmcArticle(article: any): FullTextArticle {
   );
 
   // Body text; references are returned separately so that searching
-  // full_text does not also hit reference titles.
-  const full_text = cleanPmcText(body ? extractPmcSectionText(body) : '');
+  // full_text does not also hit reference titles. Author manuscripts (NIHMS)
+  // often hold their figures and tables in <floats-group> after <back>; those
+  // are appended to the body text. They are left out when there is no body
+  // text, so that full_text (and has_full_text) still means the article text.
+  const bodyText = body ? extractPmcSectionText(body) : '';
+  const floatsText = bodyText.trim()
+    ? extractPmcFloats(article?.['floats-group']).join('\n')
+    : '';
+  const full_text = cleanPmcText([bodyText, floatsText].filter(Boolean).join('\n'));
   const references = back ? extractPmcReferences(back) : [];
 
   return {

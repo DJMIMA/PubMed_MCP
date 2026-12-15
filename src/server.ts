@@ -181,6 +181,8 @@ export function createServer(client: NcbiClient = new NcbiClient()): McpServer {
       'full_text is the article body as plain text: all sections, figure captions, ' +
       'and tables, each table row on its own line with cells separated by " | " ' +
       '(cells spanning several columns are repeated under each column). ' +
+      'Figures and tables that the XML keeps after the body, as in NIH author ' +
+      'manuscripts, come at the end of full_text. ' +
       'references lists the references separately, one formatted string each. ' +
       'Full text is available for PMC articles whose publisher allows full-text ' +
       'download; unavailable articles are reported in the errors array. ' +
