@@ -25,7 +25,7 @@ If `pubmed --help` fails, the CLI is not installed; use the PubMed MCP tools ins
 | `pubmed metadata <pmid>...` | `get_article_metadata` | PMIDs | 200 |
 | `pubmed related <pmid>...` | `find_related_articles` | PMIDs | 200 |
 | `pubmed citation --journal J --year Y ...` | `lookup_article_by_citation` | options, or `--input <file\|->` with a JSON array or JSON Lines | 100 |
-| `pubmed convert <id>... [--id-type pmid\|pmcid\|doi]` | `convert_article_ids` | IDs of one type | 200 |
+| `pubmed convert <id>... [--id-type pmid\|pmcid\|doi]` | `convert_article_ids` | IDs of one type, read from their form (`--id-type pmcid` for PMC IDs without the `PMC` prefix) | 200 |
 | `pubmed fulltext <pmcid>...` | `get_full_text_article` | PMCIDs | 20 |
 | `pubmed copyright <pmid>...` | `get_copyright_status` | PMIDs | 50 |
 
@@ -38,7 +38,7 @@ Options are the MCP parameters in kebab-case: `--max-results`, `--retstart`, `--
 - related: `.linksets[].linksetdbs[].links[]`; `citing_pmc_articles` gives PMC IDs without the `PMC` prefix
 - citation: `.citations[]` with `.key` and `.pmid` (`""` when not found)
 - convert: `.records[]` with `.pmid`, `.pmcid`, `.doi`, `."requested-id"`, `.errmsg`
-- fulltext: `.articles[]` with `.identifiers.pmcid`, `.title`, `.full_text` (body only; each table row on its own line, cells separated by ` | `), `.references[]` (one formatted reference each, label first); unavailable IDs in `.errors[]`
+- fulltext: `.articles[]` with `.identifiers.pmcid`, `.title`, `.full_text` (body only; each table row on its own line, cells separated by ` | `; in NIH author manuscripts the figures and tables come after the body text), `.references[]` (one formatted reference each, label first); unavailable IDs in `.errors[]`
 - copyright: `.statuses[]` with `.pmid`, `.pmcid`, `.has_full_text`, `.availability` (`open_access`, `author_manuscript`, `pmc_other`, `pmc_web_only`, `not_in_pmc`, `unknown`), `.license` or `.license_text`, `.is_open_access`
 
 ## Recipes

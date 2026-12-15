@@ -737,6 +737,47 @@ describe('parsePmcEfetchXml tables', () => {
 
     expect(article.full_text).toBe('Results\nSee the curves.\nFig. 1: Survival');
   });
+
+  // Shape of PMC10330221, an NIH author manuscript: the body only refers to
+  // the tables, which sit in <floats-group> after <back>.
+  it('appends figures and tables from floats-group after the body text', () => {
+    const [article] = parsePmcEfetchXml(`<pmc-articleset><article>
+      <front><article-meta><article-id pub-id-type="pmcid">PMC1</article-id></article-meta></front>
+      <body><sec><title>Diagnosis</title><p>Criteria are listed in <xref ref-type="table" rid="T1">Table 1</xref>.</p></sec></body>
+      <back><ref-list><ref id="R1"><label>1</label><mixed-citation>A reference.</mixed-citation></ref></ref-list></back>
+      <floats-group>
+        <fig id="F1"><label>Figure 1.</label><caption><p>Treatment algorithm</p></caption></fig>
+        <table-wrap id="T1"><label>Table 1.</label><caption><p>Diagnostic criteria</p></caption>
+          <table><thead><tr><th>Criterion</th><th>Threshold</th></tr></thead>
+          <tbody><tr><td>Hypertriglyceridemia</td><td>&#x2265;265 mg/dL</td></tr></tbody></table>
+          <table-wrap-foot><p>Fasting values.</p></table-wrap-foot>
+        </table-wrap>
+      </floats-group>
+    </article></pmc-articleset>`);
+
+    expect(article.full_text).toBe(
+      [
+        'Diagnosis',
+        'Criteria are listed in Table 1.',
+        'Figure 1.: Treatment algorithm',
+        'Table 1.: Diagnostic criteria',
+        '| Criterion | Threshold |',
+        '| --- | --- |',
+        '| Hypertriglyceridemia | ≥265 mg/dL |',
+        'Fasting values.',
+      ].join('\n')
+    );
+    expect(article.references).toEqual(['1 A reference.']);
+  });
+
+  it('leaves floats-group out when the article has no body text', () => {
+    const [article] = parsePmcEfetchXml(`<pmc-articleset><article>
+      <front><article-meta><article-id pub-id-type="pmcid">PMC1</article-id></article-meta></front>
+      <floats-group><table-wrap><label>Table 1</label><table><tr><td>1</td></tr></table></table-wrap></floats-group>
+    </article></pmc-articleset>`);
+
+    expect(article.full_text).toBe('');
+  });
 });
 
 describe('parsePmcEfetchXml references', () => {

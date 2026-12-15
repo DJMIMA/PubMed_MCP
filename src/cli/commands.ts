@@ -430,21 +430,34 @@ const convert: Command = {
   help: `Usage: pubmed convert <id>... | - [--id-type pmid|pmcid|doi]
 
 Convert between PMID, PMCID, and DOI with the NCBI PMC ID Converter (same
-JSON as convert_article_ids). All IDs must be of the --id-type given
-(default pmid). Lists longer than ${MAX_CONVERT_IDS} IDs are split into batches.
+JSON as convert_article_ids). All IDs must be of one type. Without --id-type,
+the type is read from the IDs: digits only are PMIDs, IDs starting with "PMC"
+are PMCIDs, and IDs starting with "10." are DOIs. PMC IDs without the "PMC"
+prefix need --id-type pmcid. Lists longer than ${MAX_CONVERT_IDS} IDs are split
+into batches.
 
 Example:
   pubmed convert 34265844 | jq -r '.records[] | [.pmid, .pmcid // "", .doi // ""] | @tsv'
+  pubmed convert PMC7984072 | jq -r '.records[].pmid'
 `,
   async execute(input, client) {
-    const idType = input.values['id-type'] ?? 'pmid';
-    const kind = CONVERT_ID_KINDS.get(idType);
-    if (!kind) {
+    const given = input.values['id-type'];
+    if (given !== undefined && !CONVERT_ID_KINDS.has(given)) {
       throw new UsageError(
-        `invalid --id-type: expected pmid, pmcid, or doi, got ${JSON.stringify(idType)}`
+        `invalid --id-type: expected pmid, pmcid, or doi, got ${JSON.stringify(given)}`
       );
     }
-    const ids = await readIds(input, kind);
+    const ids = await collectIds(input, 'ID');
+    const idType = given ?? inferIdType(ids);
+    const kind = CONVERT_ID_KINDS.get(idType) as IdKind;
+    const invalid = ids.find((id) => !kind.pattern.test(id));
+    if (invalid !== undefined) {
+      const looksLike = guessIdType(invalid);
+      const hint = looksLike
+        ? ` (looks like a ${CONVERT_ID_KINDS.get(looksLike)?.label}; use --id-type ${looksLike})`
+        : jsonHint(invalid);
+      throw new UsageError(`not a ${kind.label}: ${JSON.stringify(invalid)}${hint}`);
+    }
     const batches = chunk(ids, MAX_CONVERT_IDS).map((batch) =>
       validate(convertArticleIdsSchema, { ids: batch, id_type: idType })
     );
@@ -581,27 +594,70 @@ const CONVERT_ID_KINDS = new Map([
 ]);
 
 /**
+ * The type an ID's form shows: digits only for a PMID, a "PMC" prefix for a
+ * PMCID, "10." for a DOI. Bare digits are PMIDs, though they can also be PMC
+ * IDs without the prefix; that needs --id-type pmcid.
+ */
+function guessIdType(id: string): 'pmid' | 'pmcid' | 'doi' | undefined {
+  if (PMID.pattern.test(id)) return 'pmid';
+  if (/^PMC\d+$/i.test(id)) return 'pmcid';
+  if (DOI.pattern.test(id)) return 'doi';
+  return undefined;
+}
+
+/** The one ID type of a list for pubmed convert without --id-type. */
+function inferIdType(ids: string[]): 'pmid' | 'pmcid' | 'doi' {
+  const examples = new Map<'pmid' | 'pmcid' | 'doi', string>();
+  for (const id of ids) {
+    const type = guessIdType(id);
+    if (!type) {
+      throw new UsageError(`not a PMID, PMCID, or DOI: ${JSON.stringify(id)}${jsonHint(id)}`);
+    }
+    if (!examples.has(type)) examples.set(type, id);
+  }
+  if (examples.size > 1) {
+    const found = [...examples]
+      .map(([type, id]) => `${CONVERT_ID_KINDS.get(type)?.label} ${JSON.stringify(id)}`)
+      .join(', ');
+    throw new UsageError(
+      `IDs of more than one type (${found}); convert each type in a separate call`
+    );
+  }
+  const [type] = examples.keys();
+  return type;
+}
+
+/**
  * Collect IDs from the arguments, separated by whitespace or commas.
  * "-" reads them from stdin, e.g. the output of jq -r '.pmids[]'.
  */
-async function readIds(input: CommandInput, kind: IdKind): Promise<string[]> {
+async function collectIds(input: CommandInput, label: string): Promise<string[]> {
   const ids: string[] = [];
   for (const arg of input.positionals) {
     const text = arg === '-' ? await input.readText('-') : arg;
     ids.push(...text.split(/[\s,]+/).filter(Boolean));
   }
   if (ids.length === 0) {
-    throw new UsageError(`no ${kind.label}s given; pass them as arguments or use - to read stdin`);
-  }
-
-  const invalid = ids.find((id) => !kind.pattern.test(id));
-  if (invalid !== undefined) {
-    const hint = /^[[{"]/.test(invalid)
-      ? ` (IDs must be plain text; extract them from JSON first, e.g. jq -r '.pmids[]')`
-      : '';
-    throw new UsageError(`not a ${kind.label}: ${JSON.stringify(invalid)}${hint}`);
+    throw new UsageError(`no ${label}s given; pass them as arguments or use - to read stdin`);
   }
   return ids;
+}
+
+/** Collect IDs and check that each is of the given kind. */
+async function readIds(input: CommandInput, kind: IdKind): Promise<string[]> {
+  const ids = await collectIds(input, kind.label);
+  const invalid = ids.find((id) => !kind.pattern.test(id));
+  if (invalid !== undefined) {
+    throw new UsageError(`not a ${kind.label}: ${JSON.stringify(invalid)}${jsonHint(invalid)}`);
+  }
+  return ids;
+}
+
+/** A hint for an ID that is JSON rather than plain text. */
+function jsonHint(id: string): string {
+  return /^[[{"]/.test(id)
+    ? ` (IDs must be plain text; extract them from JSON first, e.g. jq -r '.pmids[]')`
+    : '';
 }
 
 /** Parse a whole-number option; the tool's schema checks the range. */

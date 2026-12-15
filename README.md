@@ -345,7 +345,7 @@ If you [built from source](#building-from-source) and registered the commands wi
 | `pubmed metadata <pmid>...` | `get_article_metadata` | PMIDs | 200 |
 | `pubmed related <pmid>...` | `find_related_articles` | PMIDs | 200 |
 | `pubmed citation --journal <journal> --year <year> ...` | `lookup_article_by_citation` | Options, or a JSON array or JSON Lines with `--input` | 100 |
-| `pubmed convert <id>...` | `convert_article_ids` | PMIDs, PMCIDs, or DOIs (set with `--id-type`) | 200 |
+| `pubmed convert <id>...` | `convert_article_ids` | PMIDs, PMCIDs, or DOIs, all of one type (read from the IDs, or set with `--id-type`) | 200 |
 | `pubmed fulltext <pmcid>...` | `get_full_text_article` | PMCIDs | 20 |
 | `pubmed copyright <pmid>...` | `get_copyright_status` | PMIDs | 50 |
 
