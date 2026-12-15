@@ -524,6 +524,48 @@ describe('convert', () => {
     expect(badDoi.io.err).toContain('not a DOI: "abc"');
     expect(mockClient.idConvert).not.toHaveBeenCalled();
   });
+
+  it('reads the ID type from the IDs when --id-type is not given', async () => {
+    const pmcids = await run(['convert', 'PMC11926918', 'pmc7984072']);
+    const dois = await run(['convert', '10.1002/cam4.70792']);
+    const pmids = await run(['convert', '34265844']);
+
+    expect([pmcids.code, dois.code, pmids.code]).toEqual([0, 0, 0]);
+    expect(mockClient.idConvert.mock.calls.map(([params]) => params)).toEqual([
+      { ids: ['PMC11926918', 'pmc7984072'], idtype: 'pmcid' },
+      { ids: ['10.1002/cam4.70792'], idtype: 'doi' },
+      { ids: ['34265844'], idtype: 'pmid' },
+    ]);
+  });
+
+  it('rejects IDs of more than one type or of no known type', async () => {
+    const mixed = await run(['convert', '34265844', 'PMC11926918', '10.1002/cam4.70792']);
+    const unknown = await run(['convert', 'abc']);
+
+    expect(mixed.code).toBe(2);
+    expect(mixed.io.err).toContain(
+      'IDs of more than one type (PMID "34265844", PMCID "PMC11926918", DOI "10.1002/cam4.70792")'
+    );
+    expect(unknown.code).toBe(2);
+    expect(unknown.io.err).toContain('not a PMID, PMCID, or DOI: "abc"');
+    expect(mockClient.idConvert).not.toHaveBeenCalled();
+  });
+
+  it('names the matching --id-type when IDs do not fit the one given', async () => {
+    const { code, io } = await run(['convert', 'PMC11926918', '--id-type', 'pmid']);
+
+    expect(code).toBe(2);
+    expect(io.err).toContain(
+      'not a PMID: "PMC11926918" (looks like a PMCID; use --id-type pmcid)'
+    );
+  });
+
+  it('keeps bare numbers as PMC IDs with --id-type pmcid', async () => {
+    const { code } = await run(['convert', '7984072', '--id-type', 'pmcid']);
+
+    expect(code).toBe(0);
+    expect(mockClient.idConvert).toHaveBeenCalledWith({ ids: ['PMC7984072'], idtype: 'pmcid' });
+  });
 });
 
 describe('related', () => {
