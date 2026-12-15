@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-15
+
 ### 変更
 
 - `pubmed convert` は、`--id-type` が無いとき ID の形から種類を判定するようになりました。数字だけなら PMID、`PMC` で始まれば PMCID、`10.` で始まれば DOI とみなします。これまではすべて PMID とみなし、PMCID や DOI では終了コード 2 で止まっていました。種類の違う ID が混ざるときは従来どおりエラーになり、`PMC` の付かない PMC ID には引き続き `--id-type pmcid` が必要です。指定した `--id-type` に合わない ID があると、エラー文でその ID に合う種類を示します。（[#90](https://github.com/DJMIMA/PubMed_MCP/issues/90)）
@@ -142,7 +144,8 @@ npm パッケージ [`@djmima/pubmed-mcp`](https://www.npmjs.com/package/@djmima
 - 同じツールをシェルから実行する `pubmed` CLI と、エージェント向けの Skill（`skills/pubmed-cli`）
 - MIT License
 
-[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.2.4...v1.3.0
