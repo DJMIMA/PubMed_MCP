@@ -7,6 +7,14 @@
 
 ## [Unreleased]
 
+### 変更
+
+- `pubmed convert` は、`--id-type` が無いとき ID の形から種類を判定するようになりました。数字だけなら PMID、`PMC` で始まれば PMCID、`10.` で始まれば DOI とみなします。これまではすべて PMID とみなし、PMCID や DOI では終了コード 2 で止まっていました。種類の違う ID が混ざるときは従来どおりエラーになり、`PMC` の付かない PMC ID には引き続き `--id-type pmcid` が必要です。指定した `--id-type` に合わない ID があると、エラー文でその ID に合う種類を示します。（[#90](https://github.com/DJMIMA/PubMed_MCP/issues/90)）
+
+### 修正
+
+- `get_full_text_article`（`pubmed fulltext`）が、XML の本文の後ろの `<floats-group>` にある図と表も返すようになりました。NIH 著者原稿によくある形です（例：PMC10330221）。`full_text` の末尾に、本文中の表と同じ形式で入ります。これまでは抜けていました。（[#91](https://github.com/DJMIMA/PubMed_MCP/issues/91)）
+
 ## [1.5.0] - 2026-12-14
 
 ### 追加

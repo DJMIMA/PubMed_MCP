@@ -345,7 +345,7 @@ NCBI API キーは環境変数 `NCBI_API_KEY` から読み込みます。シェ�
 | `pubmed metadata <pmid>...` | `get_article_metadata` | PMID | 200 |
 | `pubmed related <pmid>...` | `find_related_articles` | PMID | 200 |
 | `pubmed citation --journal <雑誌> --year <年> ...` | `lookup_article_by_citation` | オプション、または `--input` で JSON 配列か JSON Lines | 100 |
-| `pubmed convert <id>...` | `convert_article_ids` | PMID・PMCID・DOI のいずれか（`--id-type` で指定） | 200 |
+| `pubmed convert <id>...` | `convert_article_ids` | PMID・PMCID・DOI のいずれか1種類（ID の形から判定。`--id-type` でも指定できる） | 200 |
 | `pubmed fulltext <pmcid>...` | `get_full_text_article` | PMCID | 20 |
 | `pubmed copyright <pmid>...` | `get_copyright_status` | PMID | 50 |
 

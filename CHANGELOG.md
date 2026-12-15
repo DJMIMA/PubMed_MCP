@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `pubmed convert` reads the ID type from the IDs when `--id-type` is not given: digits only are PMIDs, IDs starting with `PMC` are PMCIDs, and IDs starting with `10.` are DOIs. It used to treat every ID as a PMID and exit with status 2 for PMCIDs and DOIs. IDs of more than one type are still an error, and PMC IDs without the `PMC` prefix still need `--id-type pmcid`. When an ID does not fit the `--id-type` given, the error names the type it looks like. ([#90](https://github.com/DJMIMA/PubMed_MCP/issues/90))
+
+### Fixed
+
+- `get_full_text_article` (`pubmed fulltext`) includes the figures and tables that the XML keeps in `<floats-group>` after the body, as NIH author manuscripts often do (for example PMC10330221). They come at the end of `full_text`, in the same form as tables in the body. They used to be missing. ([#91](https://github.com/DJMIMA/PubMed_MCP/issues/91))
+
 ## [1.5.0] - 2026-12-14
 
 ### Added
