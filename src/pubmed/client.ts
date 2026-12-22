@@ -7,7 +7,7 @@
  *   - Without API key: 3 requests/sec
  *   - With API key:   10 requests/sec
  * NCBI counts requests by arrival time, so we send at 8 req/s with a key to
- * absorb network jitter, and retry briefly on HTTP 429.
+ * absorb network jitter, and retry briefly on HTTP 429, 502, 503, and 504.
  */
 
 import https from 'node:https';
@@ -79,10 +79,15 @@ function sleep(ms: number): Promise<void> {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
-/** Retries after an HTTP 429 before giving up. */
-const MAX_RATE_LIMIT_RETRIES = 2;
+/**
+ * Statuses worth retrying: over the rate limit, or a temporary failure of an
+ * NCBI server or gateway. Every request only reads data, so repeating is safe.
+ */
+const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
+/** Retries after a retryable status before giving up. */
+const MAX_RETRIES = 2;
 /** Backoff per retry when NCBI sends no usable Retry-After header. */
-const RATE_LIMIT_BACKOFF_MS = 1000;
+const RETRY_BACKOFF_MS = 1000;
 
 // ─── Error types ─────────────────────────────────────────────────────────────
 
@@ -133,7 +138,7 @@ export class NcbiClient {
   }
 
   /**
-   * Throttle, send, and retry on HTTP 429. Every NCBI call goes through here
+   * Throttle, send, and retry on RETRYABLE_STATUSES. Every NCBI call goes through here
    * so each attempt (including retries) takes its own rate-limiter slot.
    */
   private async request<T>(operation: string, send: () => Promise<T>): Promise<T> {
@@ -142,7 +147,7 @@ export class NcbiClient {
       try {
         return await send();
       } catch (err) {
-        if (attempt < MAX_RATE_LIMIT_RETRIES && isRateLimited(err)) {
+        if (attempt < MAX_RETRIES && isRetryable(err)) {
           await sleep(retryDelayMs(err, attempt));
           continue;
         }
@@ -497,13 +502,13 @@ function describeResponseBody(data: unknown): string {
     : text;
 }
 
-function isRateLimited(err: unknown): boolean {
-  return axios.isAxiosError(err) && err.response?.status === 429;
+function isRetryable(err: unknown): boolean {
+  return axios.isAxiosError(err) && RETRYABLE_STATUSES.has(err.response?.status ?? 0);
 }
 
 /** Honor a numeric Retry-After header (seconds, capped); otherwise back off linearly. */
 function retryDelayMs(err: unknown, attempt: number): number {
-  const fallback = RATE_LIMIT_BACKOFF_MS * (attempt + 1);
+  const fallback = RETRY_BACKOFF_MS * (attempt + 1);
   if (!axios.isAxiosError(err)) return fallback;
   const headers = err.response?.headers as Record<string, unknown> | undefined;
   const seconds = Number(headers?.['retry-after']);

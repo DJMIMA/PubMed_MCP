@@ -268,6 +268,16 @@ describe('search', () => {
     ]);
   });
 
+  it('prints the PMIDs and warns on stderr when ESummary fails', async () => {
+    mockClient.esummary.mockRejectedValue(new Error('NCBI esummary returned HTTP 502: Bad Gateway'));
+
+    const { code, io } = await run(['search', 'gamma', '--summaries', 'true']);
+
+    expect(code).toBe(0);
+    expect(JSON.parse(io.out).pmids).toEqual(['41372162', '41161891']);
+    expect(io.err).toContain('pubmed search: Summaries were not retrieved for 2 of 2 PMIDs');
+  });
+
   it('rejects --summaries values other than true or false', async () => {
     const { code, io } = await run(['search', 'gamma', '--summaries', 'yes']);
 

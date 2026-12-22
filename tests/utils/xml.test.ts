@@ -780,6 +780,104 @@ describe('parsePmcEfetchXml tables', () => {
   });
 });
 
+describe('parsePmcEfetchXml block elements', () => {
+  function article(content: string, abstract = '') {
+    return parsePmcEfetchXml(`<pmc-articleset><article>
+      <front><article-meta><article-id pub-id-type="pmcid">PMC1</article-id>${abstract}</article-meta></front>
+      <body>${content}</body>
+    </article></pmc-articleset>`)[0];
+  }
+  const fullText = (content: string) => article(content).full_text.split('\n');
+
+  // Shape of PMC7204798, a guideline whose recommendations are bare lists.
+  it('writes a list directly under a section, one line per item', () => {
+    expect(
+      fullText(`<sec><title>Recommendations</title><list list-type="bullet">
+        <list-item><p>Offer <italic>azithromycin</italic> (three or more per year). (A)</p></list-item>
+        <list-item><p>Second.</p></list-item>
+      </list></sec>`)
+    ).toEqual(['Recommendations', '- Offer azithromycin (three or more per year). (A)', '- Second.']);
+  });
+
+  it('keeps paragraphs, lists, tables, and subsections in document order', () => {
+    expect(
+      fullText(`<p>Lead.</p><sec><title>S</title><p>Before:</p>
+        <list><list-item><p>A</p></list-item></list>
+        <p>Between.</p>
+        <table-wrap><label>Table 1</label><table><tr><td>1</td></tr></table></table-wrap>
+        <p>After.</p>
+        <sec><title>Sub</title><p>Inner.</p></sec></sec>`)
+    ).toEqual(['Lead.', 'S', 'Before:', '- A', 'Between.', 'Table 1', '| 1 |', 'After.', 'Sub', 'Inner.']);
+  });
+
+  it('writes nested lists after their parent item, and lists inside paragraphs', () => {
+    expect(
+      fullText(`<sec><title>S</title><p>Intro: <list><title>Steps</title>
+        <list-item><label>1.</label><p>One.</p><p>More.</p>
+          <list><list-item><label>&#x2022;</label><p>One a.</p></list-item></list></list-item>
+        <list-item><p>Two:<list><list-item><p>Two a.</p></list-item></list></p></list-item>
+      </list></p></sec>`)
+    ).toEqual(['S', 'Intro:', 'Steps', '- 1. One. More.', '- One a.', '- Two:', '- Two a.']);
+  });
+
+  it('writes boxed text, quotes, and definition lists', () => {
+    expect(
+      fullText(`<sec><title>S</title>
+        <boxed-text><label>Box 1</label><caption><title>Key points</title></caption>
+          <p>CCC</p><list><list-item><p>Point</p></list-item></list>
+          <sec><title>Inner</title><p>Text</p></sec></boxed-text>
+        <disp-quote><p>DDD</p><attrib>A patient</attrib></disp-quote>
+        <def-list><def-item><term>EEE</term><def><p>FFF</p></def></def-item></def-list></sec>`)
+    ).toEqual([
+      'S',
+      'Box 1: Key points',
+      'CCC',
+      '- Point',
+      'Inner',
+      'Text',
+      'DDD',
+      'A patient',
+      '- EEE: FFF',
+    ]);
+  });
+
+  it('writes the text of block elements it has no format for, but not references', () => {
+    expect(
+      fullText(`<sec><title>S</title><preformat>code here</preformat><p>P</p>
+        <verse-group><verse-line>line</verse-line></verse-group>
+        <ref-list><title>References</title><ref><mixed-citation>R.</mixed-citation></ref></ref-list></sec>`)
+    ).toEqual(['S', 'code here', 'P', 'line']);
+  });
+
+  it('does not count supplementary file captions as body text', () => {
+    expect(
+      article('<supplementary-material><caption><p>Data file</p></caption></supplementary-material>')
+        .full_text
+    ).toBe('');
+  });
+
+  it('includes lists in structured and simple abstracts', () => {
+    const structured = article(
+      '',
+      `<abstract><p>Lead.</p><sec><title>Methods</title><p>One.</p><p>Two.</p></sec>
+        <sec><title>Results</title><p>Found:</p><list><list-item><p>A</p></list-item></list></sec></abstract>`
+    );
+    expect(structured.abstract.split('\n')).toEqual([
+      'Lead.',
+      'Methods: One. Two.',
+      'Results: Found:',
+      '- A',
+    ]);
+
+    const simple = article('', '<abstract><title>Key points</title><list><list-item><p>B</p></list-item></list></abstract>');
+    expect(simple.abstract).toBe('- B');
+  });
+
+  it('leaves markup inside CDATA sections as it is', () => {
+    expect(fullText('<sec><title>S</title><p><![CDATA[a <p> tag]]></p></sec>')).toEqual(['S', 'a <p> tag']);
+  });
+});
+
 describe('parsePmcEfetchXml references', () => {
   function backWith(refs: string): string {
     return `<pmc-articleset><article>

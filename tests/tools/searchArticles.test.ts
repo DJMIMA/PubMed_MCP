@@ -319,6 +319,43 @@ describe('searchArticles include_summaries', () => {
     expect(result.summaries?.map((s) => s.pmid)).toEqual(pmids);
   });
 
+  it('returns the PMIDs and the summaries fetched so far when ESummary fails', async () => {
+    const pmids = Array.from({ length: 1200 }, (_, i) => String(i + 1));
+    mockEsearch.mockResolvedValue(esearchResult(pmids));
+    mockEsummary
+      .mockImplementationOnce(async (ids: string[]) =>
+        Object.fromEntries(ids.map((uid) => [uid, { uid, title: `T${uid}`, pubdate: '2020', source: 'J' }]))
+      )
+      .mockRejectedValue(new Error('NCBI esummary returned HTTP 502: Bad Gateway'));
+
+    const result = await searchArticles(
+      { query: 'q', max_results: 1200, include_summaries: true },
+      mockClient
+    );
+
+    expect(mockEsummary).toHaveBeenCalledTimes(2); // no further batches after a failure
+    expect(result.pmids).toEqual(pmids);
+    expect(result.summaries?.map((s) => s.pmid)).toEqual(pmids);
+    expect(result.summaries?.[499]).toEqual({ pmid: '500', title: 'T500', year: '2020', journal: 'J' });
+    expect(result.summaries?.[500]).toEqual({
+      pmid: '501',
+      title: '',
+      year: '',
+      journal: '',
+      error: 'summary not retrieved; see summaries_error',
+    });
+    expect(result.summaries_error).toBe(
+      'Summaries were not retrieved for 700 of 1200 PMIDs: NCBI esummary returned HTTP 502: Bad Gateway'
+    );
+  });
+
+  it('still fails when ESearch fails', async () => {
+    mockEsearch.mockRejectedValue(new Error('esearch down'));
+    await expect(searchArticles({ query: 'q', include_summaries: true }, mockClient)).rejects.toThrow(
+      'esearch down'
+    );
+  });
+
   it('does not call ESummary when the search finds nothing', async () => {
     mockEsearch.mockResolvedValue(esearchResult([]));
     const result = await searchArticles({ query: 'q', include_summaries: true }, mockClient);

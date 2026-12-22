@@ -111,7 +111,9 @@ Options:
   --datetype <type>   pdat = publication date (default) | edat = Entrez date |
                       mdat = modification date
   --summaries <bool>  false (default) | true: also return summaries, the
-                      title, year, and journal of each PMID (no abstracts)
+                      title, year, and journal of each PMID (no abstracts);
+                      if NCBI fails to return them, the PMIDs are still
+                      printed, with the reason in summaries_error and on stderr
 
 PubMed maps untagged terms through Automatic Term Mapping (ATM). Before
 concluding that a low or zero total_count means no literature exists, check
@@ -146,7 +148,11 @@ Example:
       include_summaries: boolOption(input, 'summaries'),
     });
     const output = await searchArticles(params, client);
-    return { output, summary: `${output.returned_count} of ${output.total_count} PMIDs` };
+    return {
+      output,
+      summary: `${output.returned_count} of ${output.total_count} PMIDs`,
+      ...(output.summaries_error ? { warning: output.summaries_error } : {}),
+    };
   },
 };
 

@@ -116,6 +116,9 @@ const pubmedParser = new XMLParser({
   textNodeName: '#text',
   parseAttributeValue: false,
   parseTagValue: true,
+  // Keep article numbers as text ("0012345"): fast-xml-parser leaves a value
+  // unparsed when this returns undefined.
+  tagValueProcessor: (name, value) => (name === 'ELocationID' ? undefined : value),
   trimValues: true,
   isArray: (name) => ALWAYS_ARRAY_PUBMED.has(name),
 });
@@ -343,7 +346,15 @@ function parsePubmedArticle(wrapper: any): ParsedPubmedArticle {
   const pages = extractText(pagination?.MedlinePgn);
   if (volume) citationInfo.volume = volume;
   if (issue) citationInfo.issue = issue;
-  if (pages) citationInfo.pages = pages;
+  if (pages) {
+    citationInfo.pages = pages;
+  } else {
+    const elocationId = asArray(article?.ELocationID)
+      .map((node) => node as Record<string, unknown>)
+      .find((node) => node?._EIdType === 'pii' && node?._ValidYN !== 'N');
+    const value = extractText(elocationId);
+    if (value) citationInfo.elocation_id = value;
+  }
 
   return {
     identifiers,
@@ -443,7 +454,7 @@ function parsePmcArticle(article: any): FullTextArticle {
   // text, so that full_text (and has_full_text) still means the article text.
   const bodyText = body ? extractPmcSectionText(body) : '';
   const floatsText = bodyText.trim()
-    ? extractPmcFloats(article?.['floats-group']).join('\n')
+    ? extractPmcSectionText(article?.['floats-group'])
     : '';
   const full_text = cleanPmcText([bodyText, floatsText].filter(Boolean).join('\n'));
   const references = back ? extractPmcReferences(back) : [];
@@ -461,69 +472,172 @@ function parsePmcArticle(article: any): FullTextArticle {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function extractPmcAbstract(abstractNode: any): string {
   if (!abstractNode) return '';
-  // Structured abstract with sections
-  const secs = asArray(abstractNode?.sec);
-  if (secs.length > 0) {
-    return secs
-      .map((sec: unknown) => {
-        const s = sec as Record<string, unknown>;
-        const title = extractText(s?.title);
-        const paras = asArray(s?.p)
-          .map((p: unknown) => extractText(p))
-          .join(' ');
-        return title ? `${title}: ${paras}` : paras;
-      })
-      .join('\n');
+  const lines: string[] = [];
+  for (const [tag, child] of blockChildren(abstractNode)) {
+    if (tag !== 'sec') {
+      lines.push(...formatPmcBlock(tag, child));
+      continue;
+    }
+    // A section of a structured abstract: "Title: text", then any lists.
+    const { inline, blocks } = splitInlineAndBlocks(child);
+    const title = extractText((child as Record<string, unknown>)?.title);
+    lines.push([title, inline.join(' ')].filter(Boolean).join(': '), ...blocks);
   }
-  // Simple abstract
-  return asArray(abstractNode?.p)
-    .map((p: unknown) => extractText(p))
-    .join('\n');
+  return lines.filter(Boolean).join('\n');
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function extractPmcSectionText(node: any, depth: number = 0): string {
+function extractPmcSectionText(node: any): string {
   if (!node || typeof node !== 'object') return '';
 
-  const parts: string[] = [];
-
-  // Sections
-  const secs = asArray(node.sec);
-  for (const sec of secs) {
-    const secText = extractPmcSectionText(sec, depth + 1);
-    if (secText) parts.push(secText);
-  }
-
-  // Title (after processing sub-sections so the title comes first)
-  if (node.title) {
-    const titleText = extractText(node.title);
-    if (titleText) parts.unshift(titleText);
-  }
-
-  // Paragraphs. Some publishers place figures and tables inside <p>; they are
-  // written on their own lines after the paragraph text.
-  const paras = asArray(node.p);
-  for (const p of paras) {
-    if (p && typeof p === 'object' && !Array.isArray(p)) {
-      const inline = Object.fromEntries(
-        Object.entries(p).filter(([key]) => !BLOCK_KEYS.has(key))
-      );
-      const pText = extractText(inline);
-      if (pText) parts.push(pText);
-      parts.push(...extractPmcFloats(p));
-    } else {
-      const pText = extractText(p);
-      if (pText) parts.push(pText);
-    }
-  }
-
-  parts.push(...extractPmcFloats(node));
-
-  return parts.join('\n');
+  const title = extractText(node.title);
+  const blocks = blockChildren(node).flatMap(([tag, child]) => formatPmcBlock(tag, child));
+  return [title, ...blocks].filter(Boolean).join('\n');
 }
 
-/** Elements that are written as blocks of their own, not as paragraph text. */
-const BLOCK_KEYS = new Set(['fig', 'table-wrap', 'table-wrap-group']);
+/**
+ * Children of a block element that are not body text of their own: headings,
+ * which the caller writes first; metadata; references, which are returned
+ * separately; and files, whose captions are not article text.
+ */
+const NON_BLOCK_KEYS = new Set([
+  'title',
+  'label',
+  'caption',
+  'sec-meta',
+  'object-id',
+  'ref-list',
+  'graphic',
+  'media',
+  'supplementary-material',
+]);
+
+/** Children of a block element as [tag, node] pairs, in document order. */
+function blockChildren(node: unknown): Array<[string, unknown]> {
+  if (typeof node === 'string') return [['#text', node]];
+  if (!node || typeof node !== 'object') return [];
+  return Object.entries(node)
+    .filter(([tag]) => !tag.startsWith('_') && !NON_BLOCK_KEYS.has(tag))
+    .flatMap(([tag, value]) => asArray(value).map((child): [string, unknown] => [tag, child]))
+    .sort(([tagA, a], [tagB, b]) => documentPosition(tagA, a) - documentPosition(tagB, b));
+}
+
+/** Position written by markBlockPositions; text comes first, unmarked elements last. */
+function documentPosition(tag: string, node: unknown): number {
+  if (tag === '#text') return -1;
+  const position = (node as Record<string, unknown> | null)?.[`_${POSITION_ATTRIBUTE}`];
+  return position === undefined ? Number.MAX_SAFE_INTEGER : Number(position);
+}
+
+/**
+ * Write one block element as text, one entry per line or table. An element
+ * without a format of its own is written as plain text rather than dropped.
+ */
+function formatPmcBlock(tag: string, node: unknown): string[] {
+  switch (tag) {
+    case 'sec':
+      return [extractPmcSectionText(node)];
+    case 'p': {
+      const { text, blocks } = splitParagraph(node);
+      return [text, ...blocks];
+    }
+    case 'fig':
+    case 'table-wrap':
+    case 'table-wrap-group':
+      return extractPmcFloats({ [tag]: node });
+    case 'list':
+      return [
+        blockHeading(node),
+        ...asArray((node as Record<string, unknown>)?.['list-item']).flatMap(formatListItem),
+      ];
+    case 'def-list':
+      return [
+        blockHeading(node),
+        ...asArray((node as Record<string, unknown>)?.['def-item']).flatMap(formatDefItem),
+        // A nested <def-list> follows the items of its parent.
+        ...asArray((node as Record<string, unknown>)?.['def-list']).flatMap((nested) =>
+          formatPmcBlock('def-list', nested)
+        ),
+      ];
+    case 'boxed-text':
+    case 'disp-quote':
+    case 'fig-group':
+    case 'glossary':
+    case 'statement':
+      return [
+        blockHeading(node),
+        ...blockChildren(node).flatMap(([childTag, child]) => formatPmcBlock(childTag, child)),
+      ];
+    default:
+      return [extractText(node)];
+  }
+}
+
+/** The "label: title" or "label: caption" line of a block, or '' when it has none. */
+function blockHeading(node: unknown): string {
+  const n = node as Record<string, unknown> | null;
+  return [n?.label, n?.title, n?.caption].map(extractText).filter(Boolean).join(': ');
+}
+
+/** "- text" for a <list-item>, followed by the lines of any nested list. */
+function formatListItem(item: unknown): string[] {
+  const { label: labelNode, title } = (item ?? {}) as Record<string, unknown>;
+  const label = extractText(labelNode);
+  // A label that is only a bullet character would repeat the "-".
+  const lead = [/[\p{L}\p{N}]/u.test(label) ? label : '', extractText(title)];
+  const { inline, blocks } = splitInlineAndBlocks(item);
+  const text = [...lead, ...inline].filter(Boolean).join(' ');
+  return [text && `- ${text}`, ...blocks];
+}
+
+/** "- term: definition" for a <def-item>. */
+function formatDefItem(item: unknown): string[] {
+  const { term, def } = (item ?? {}) as Record<string, unknown>;
+  const defs = asArray(def).map(splitInlineAndBlocks);
+  const definition = defs.flatMap(({ inline }) => inline).join(' ');
+  const text = [extractText(term), definition].filter(Boolean).join(': ');
+  return [text && `- ${text}`, ...defs.flatMap(({ blocks }) => blocks)];
+}
+
+/** Separate the paragraph text of a node from the blocks written on their own lines. */
+function splitInlineAndBlocks(node: unknown): { inline: string[]; blocks: string[] } {
+  const inline: string[] = [];
+  const blocks: string[] = [];
+  for (const [tag, child] of blockChildren(node)) {
+    if (tag === 'p' || tag === '#text') {
+      const paragraph = splitParagraph(child);
+      if (paragraph.text) inline.push(paragraph.text);
+      blocks.push(...paragraph.blocks);
+    } else {
+      blocks.push(...formatPmcBlock(tag, child));
+    }
+  }
+  return { inline, blocks };
+}
+
+/** Elements inside <p> that are written after its text, on lines of their own. */
+const BLOCK_KEYS = new Set([
+  'fig',
+  'fig-group',
+  'table-wrap',
+  'table-wrap-group',
+  'list',
+  'def-list',
+  'boxed-text',
+  'disp-quote',
+]);
+
+/** Some publishers place figures, tables, and lists inside <p>. */
+function splitParagraph(p: unknown): { text: string; blocks: string[] } {
+  if (!p || typeof p !== 'object') return { text: extractText(p), blocks: [] };
+  const inline = Object.fromEntries(Object.entries(p).filter(([key]) => !BLOCK_KEYS.has(key)));
+  return {
+    text: extractText(inline),
+    blocks: blockChildren(p)
+      .filter(([tag]) => BLOCK_KEYS.has(tag))
+      .flatMap(([tag, child]) => formatPmcBlock(tag, child)),
+  };
+}
 
 /** Figures and tables that are direct children of a node, as text blocks. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -866,7 +980,33 @@ function normalizePmcXml(xml: string): string {
     // <td> in a row that mixes them. As one name they keep their column order.
     .replace(/<th(?=[\s/>])/g, '<td')
     .replace(/<\/th\s*>/g, '</td>');
-  return normalizeCharacters(flattenMixedCitations(unwrapped));
+  return normalizeCharacters(markBlockPositions(flattenMixedCitations(unwrapped)));
+}
+
+// fast-xml-parser groups children by name, which loses the order of, for
+// example, the paragraphs and lists of a section. Each block element gets its
+// position in the XML as an attribute, so that blockChildren can restore it.
+const POSITION_ATTRIBUTE = 'pubmed-mcp-position';
+
+// Block elements that JATS allows in <sec>, <body>, <abstract>, and the like.
+// CDATA sections and comments are matched only so they can be skipped.
+const BLOCK_START_PATTERN = new RegExp(
+  '<!\\[CDATA\\[[\\s\\S]*?\\]\\]>|<!--[\\s\\S]*?-->|<(' +
+    [
+      'sec', 'p', 'list', 'def-list', 'boxed-text', 'disp-quote', 'fig', 'fig-group',
+      'table-wrap', 'table-wrap-group', 'disp-formula', 'disp-formula-group', 'statement',
+      'verse-group', 'speech', 'preformat', 'code', 'array', 'alternatives',
+      'chem-struct-wrap', 'address', 'question', 'question-wrap', 'answer', 'answer-set',
+      'explanation', 'related-article', 'related-object', 'fn-group', 'glossary', 'attrib',
+    ].join('|') +
+    ')(?=[\\s/>])',
+  'g'
+);
+
+function markBlockPositions(xml: string): string {
+  return xml.replace(BLOCK_START_PATTERN, (match: string, tag: string | undefined, offset: number) =>
+    tag === undefined ? match : `${match} ${POSITION_ATTRIBUTE}="${offset}"`
+  );
 }
 
 // <mixed-citation> and the older <citation> interleave the parts of a
