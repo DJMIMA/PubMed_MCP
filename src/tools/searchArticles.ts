@@ -103,7 +103,8 @@ export const searchArticlesSchema = {
       'Also return summaries: title, publication year, and journal abbreviation for ' +
         'each returned PMID, without abstracts (default false). Use it to screen the hits ' +
         'before calling get_article_metadata. Each summary adds about 200 characters ' +
-        'per PMID, so keep max_results small (for example 100 or fewer) when this is true.'
+        'per PMID, so keep max_results small (for example 100 or fewer) when this is true. ' +
+        'If NCBI fails to return them, the PMIDs are still returned and summaries_error says why.'
     ),
 };
 
@@ -161,17 +162,45 @@ export async function searchArticles(
     },
   };
   if (params.include_summaries) {
-    response.summaries = await summarize(result.idlist, client);
+    const { summaries, error } = await summarize(result.idlist, client);
+    response.summaries = summaries;
+    if (error) response.summaries_error = error;
   }
   return response;
 }
 
-/** ESummary records for the PMIDs, in the same order, fetched in batches. */
-async function summarize(pmids: string[], client: NcbiClient): Promise<ArticleSummary[]> {
+/**
+ * ESummary records for the PMIDs, in the same order, fetched in batches. A
+ * failure does not lose the search result: it ends the fetching, and the
+ * remaining PMIDs get an entry with an error.
+ */
+async function summarize(
+  pmids: string[],
+  client: NcbiClient
+): Promise<{ summaries: ArticleSummary[]; error?: string }> {
   const summaries: ArticleSummary[] = [];
   for (let i = 0; i < pmids.length; i += SUMMARY_BATCH_SIZE) {
     const batch = pmids.slice(i, i + SUMMARY_BATCH_SIZE);
-    const docsums = await client.esummary(batch);
+    let docsums: Awaited<ReturnType<NcbiClient['esummary']>>;
+    try {
+      docsums = await client.esummary(batch);
+    } catch (err) {
+      const missing = pmids.slice(i);
+      const reason = err instanceof Error ? err.message : String(err);
+      return {
+        summaries: [
+          ...summaries,
+          ...missing.map((pmid) => ({
+            pmid,
+            title: '',
+            year: '',
+            journal: '',
+            error: 'summary not retrieved; see summaries_error',
+          })),
+        ],
+        error: `Summaries were not retrieved for ${missing.length} of ${pmids.length} PMIDs: ${reason}`,
+      };
+    }
     for (const pmid of batch) {
       const doc = docsums[pmid];
       const summary: ArticleSummary = {
@@ -185,7 +214,7 @@ async function summarize(pmids: string[], client: NcbiClient): Promise<ArticleSu
       summaries.push(summary);
     }
   }
-  return summaries;
+  return { summaries };
 }
 
 // NCBI ESearch silently ignores mindate or maxdate unless both are sent, so a

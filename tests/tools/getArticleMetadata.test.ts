@@ -364,6 +364,47 @@ describe('getArticleMetadata', () => {
   });
 });
 
+describe('citation elocation_id', () => {
+  const withLocators = (locators: string) =>
+    `<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>1</PMID><Article>
+      <Journal><ISOAbbreviation>Eur Respir J</ISOAbbreviation>
+        <JournalIssue><Volume>56</Volume><Issue>1</Issue><PubDate><Year>2020</Year></PubDate></JournalIssue></Journal>
+      ${locators}
+    </Article></MedlineCitation></PubmedArticle></PubmedArticleSet>`;
+  const fetchOne = async (locators: string) => {
+    mockEfetch.mockResolvedValue(withLocators(locators));
+    return (await getArticleMetadata({ pmids: ['1'] }, mockClient)).articles[0];
+  };
+
+  it.each(['e000489', '2000535', '0012345'])('returns article number %s and cites it', async (id) => {
+    const article = await fetchOne(
+      `<ELocationID EIdType="doi" ValidYN="Y">10.1/x</ELocationID><ELocationID EIdType="pii" ValidYN="Y">${id}</ELocationID>`
+    );
+    expect(article.citation).toEqual({ volume: '56', issue: '1', elocation_id: id });
+    expect(article.citation_text).toBe(`Eur Respir J. 2020;56(1):${id}. PMID: 1`);
+  });
+
+  it('returns a publisher identifier but does not cite it', async () => {
+    const article = await fetchOne(
+      '<ELocationID EIdType="pii" ValidYN="Y">S0140-6736(20)30183-5</ELocationID>'
+    );
+    expect(article.citation.elocation_id).toBe('S0140-6736(20)30183-5');
+    expect(article.citation_text).toBe('Eur Respir J. 2020;56(1). PMID: 1');
+  });
+
+  it('ignores invalid locators, DOIs, and locators of articles with pages', async () => {
+    const none = await fetchOne(
+      '<ELocationID EIdType="pii" ValidYN="N">e1</ELocationID><ELocationID EIdType="doi" ValidYN="Y">10.1/x</ELocationID>'
+    );
+    expect(none.citation).toEqual({ volume: '56', issue: '1' });
+
+    const paged = await fetchOne(
+      '<Pagination><MedlinePgn>5-9</MedlinePgn></Pagination><ELocationID EIdType="pii" ValidYN="Y">e1</ELocationID>'
+    );
+    expect(paged.citation).toEqual({ volume: '56', issue: '1', pages: '5-9' });
+  });
+});
+
 describe('citation_text', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -412,6 +453,12 @@ describe('citation_text', () => {
     );
     expect(formatCitationText({ ...base, citation: { issue: '3', pages: 'e1' } })).toBe(
       'Smith A. J Things. 2020;(3):e1. PMID: 123'
+    );
+  });
+
+  it('does not cite an article number before the article has a volume or issue', () => {
+    expect(formatCitationText({ ...base, citation: { elocation_id: '5815463' } })).toBe(
+      'Smith A. J Things. 2020. PMID: 123'
     );
   });
 

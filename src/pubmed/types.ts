@@ -39,6 +39,11 @@ export interface SearchArticlesResponse {
   errors: SearchArticlesErrors;
   /** Present only when include_summaries is true; one entry per PMID, in order. */
   summaries?: ArticleSummary[];
+  /**
+   * Present only when ESummary failed: how many PMIDs have no summary, and why.
+   * Their entries in summaries have empty fields and an error.
+   */
+  summaries_error?: string;
 }
 
 // ─── get_article_metadata ────────────────────────────────────────────────────
@@ -74,6 +79,12 @@ export interface ArticleCitation {
   volume?: string;
   issue?: string;
   pages?: string;
+  /**
+   * PubMed's ELocationID of type pii, given when there are no pages: an article
+   * number such as "e000489", or for some publishers an identifier such as
+   * "S0140-6736(20)30183-5".
+   */
+  elocation_id?: string;
 }
 
 /** Book details for a PubMed record of a book or book chapter (e.g. GeneReviews). */
@@ -204,7 +215,7 @@ export interface FullTextArticle {
   title: string;
   abstract: string;
   doi?: string;
-  /** Body text; tables are written one row per line with cells separated by " | ". */
+  /** Body text; list items are written as "- ..." lines, and tables are written one row per line with cells separated by " | ". */
   full_text: string;
   /** One entry per reference, label first, e.g. "1. Smith J, et al. Title. Source. 2020;1:2-3." */
   references?: string[];

@@ -87,11 +87,16 @@ function leadName(people: ArticleAuthor[], total: number): string {
   return total > 1 ? `${name}, et al` : name;
 }
 
+/** "e000489" or "2000535"; other forms, such as "S0140-6736(20)30183-5", are publisher IDs. */
+const ARTICLE_NUMBER = /^e?\d+$/i;
+
 /**
  * One-line reference for a citation list, built from the article's fields:
  *   Jumper J, et al. Nature. 2021;596(7873):583-589. PMID: 34265844. doi:10.1038/s41586-021-03819-2
  * A book chapter follows the NLM style for chapters:
  *   Flanagan M, et al. Bloom Syndrome. In: Adam MP, et al., editors. GeneReviews. Seattle (WA): University of Washington, Seattle; 1993-2026. PMID: 20301572
+ * An article number takes the place of missing pages once the article has a
+ * volume or issue; before that, a number may be a publisher's internal ID.
  * Parts that PubMed does not give (volume, issue, pages, DOI, ...) are left out.
  * The first author comes from the full author list, so the `authors` option
  * does not change it.
@@ -123,13 +128,16 @@ export function formatCitationText(article: ParsedPubmedArticle): string {
     const journal = article.journal.iso_abbreviation || article.journal.title;
     if (journal) parts.push(journal);
 
-    const { volume, issue, pages } = article.citation;
+    const { volume, issue, pages, elocation_id } = article.citation;
+    const articleNumber =
+      (volume || issue) && elocation_id && ARTICLE_NUMBER.test(elocation_id) ? elocation_id : '';
+    const locator = pages || articleNumber;
     const source =
       article.publication_date.year +
       (volume || issue ? ';' : '') +
       (volume ?? '') +
       (issue ? `(${issue})` : '') +
-      (pages ? `:${pages}` : '');
+      (locator ? `:${locator}` : '');
     if (source) parts.push(source);
   }
 

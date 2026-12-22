@@ -512,6 +512,43 @@ describe('NcbiClient', () => {
       expect(mockedAxios.get).toHaveBeenCalledTimes(2);
     });
 
+    const httpError = (status: number) =>
+      Object.assign(new Error(`Request failed with status code ${status}`), {
+        isAxiosError: true,
+        response: { status, headers: {}, data: 'upstream error' },
+      });
+
+    it.each([502, 503, 504])('retries after a transient HTTP %i and succeeds', async (status) => {
+      mockedAxios.get = vi
+        .fn()
+        .mockRejectedValueOnce(httpError(status))
+        .mockResolvedValueOnce(esearchOk);
+
+      const call = client.esearch({ term: 'x' });
+      await vi.runAllTimersAsync();
+
+      await expect(call).resolves.toEqual({ idlist: [] });
+      expect(mockedAxios.get).toHaveBeenCalledTimes(2);
+    });
+
+    it('retries the ESummary POST, and gives up after 2 retries', async () => {
+      mockedAxios.post = vi.fn().mockRejectedValue(httpError(502));
+
+      const assertion = expect(client.esummary(['1'])).rejects.toThrow(/esummary returned HTTP 502/);
+      await vi.runAllTimersAsync();
+      await assertion;
+      expect(mockedAxios.post).toHaveBeenCalledTimes(3);
+    });
+
+    it.each([400, 500])('does not retry HTTP %i', async (status) => {
+      mockedAxios.get = vi.fn().mockRejectedValue(httpError(status));
+
+      const assertion = expect(client.esearch({ term: 'x' })).rejects.toThrow(`HTTP ${status}`);
+      await vi.runAllTimersAsync();
+      await assertion;
+      expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+    });
+
     it('gives up after 2 retries with a readable, key-redacted error body', async () => {
       mockedAxios.get = vi.fn().mockRejectedValue(rateLimited({ 'retry-after': '1' }));
 

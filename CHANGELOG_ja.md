@@ -7,6 +7,20 @@
 
 ## [Unreleased]
 
+### 追加
+
+- `get_article_metadata`（`pubmed metadata`）が、頁番号の無い論文で `citation.elocation_id`（PubMed の `ELocationID` のうち `pii` 型）を返すようになりました。論文番号の形（数字のみ、または `e` と数字）で、巻か号があるときは、`2020;7(1):e000489` のように `citation_text` にも入ります。`S0140-6736(20)30183-5` のようなその他の形は、返すだけで `citation_text` には入れません。（[#96](https://github.com/DJMIMA/PubMed_MCP/issues/96)）
+
+### 変更
+
+- NCBI へのリクエストが HTTP 502・503・504 で失敗したとき、HTTP 429 と同じく最大2回まで再試行するようになりました。（[#95](https://github.com/DJMIMA/PubMed_MCP/issues/95)）
+- `search_articles` の `include_summaries`（`pubmed search --summaries true`）で概要を取得できなかったとき、全体を失敗にせず PMID を返すようになりました。理由は `summaries_error` に入り、概要の無い項目には `error` が付きます。CLI は stderr にも警告を出します。（[#95](https://github.com/DJMIMA/PubMed_MCP/issues/95)）
+- `full_text` が論文の記載順になりました。段落・箇条書き・図・表・下位の節が、節の中の元の位置に出ます。これまでは、下位の節がその節の段落より前に、図と表が段落の後にまとめて出ていました。（[#94](https://github.com/DJMIMA/PubMed_MCP/issues/94)）
+
+### 修正
+
+- `get_full_text_article`（`pubmed fulltext`）が、節の直下にある箇条書きを1項目1行（`- ...`）で返すようになりました。囲み記事・引用・定義リストなどのブロック要素も返します。これまでは警告なしに抜けており、一部のガイドラインで推奨文が欠落していました（例：PMC7204798）。抄録の中の箇条書きも含めます。（[#94](https://github.com/DJMIMA/PubMed_MCP/issues/94)）
+
 ## [1.5.1] - 2026-12-15
 
 ### 変更

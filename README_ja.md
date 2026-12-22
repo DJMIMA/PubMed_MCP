@@ -34,7 +34,7 @@
 | `find_related_articles` | ELinkを使って関連文献や他DBへのリンクを検索 |
 | `lookup_article_by_citation` | 雑誌名・年・巻・筆頭著者などの引用情報からPMIDを逆引き |
 | `convert_article_ids` | PMID・PMCID・DOI を相互変換 |
-| `get_full_text_article` | PMC記事の本文をプレーンテキストで取得（`full_text`。表は行ごとに改行し、セルは ` \| ` 区切り）。参考文献は別のリスト（`references`）で返す |
+| `get_full_text_article` | PMC記事の本文をプレーンテキストで取得（`full_text`。箇条書きは1項目を `- ...` の1行にし、表は行ごとに改行し、セルは ` \| ` 区切り）。参考文献は別のリスト（`references`）で返す |
 | `get_copyright_status` | 全文取得の可否（`has_full_text`）とその理由（`availability`：`open_access`、`author_manuscript`、`pmc_other`、`pmc_web_only`、`not_in_pmc`、`unknown`）・ライセンス（ライセンスコードが無いときは `license_text`）・著作権表示・OAステータスを確認。PMCのEFetchメタデータを使用（旧PMC OA Web Serviceは2026-08-25に廃止） |
 
 同じツールは、シェルから `pubmed` コマンドとしても実行できます（「[CLI](#cli)」を参照）。
@@ -149,7 +149,7 @@ APIキーは、このサーバーを運用する個人または組織が所有�
 `api_key` 値は `<redacted>` にマスクされます。
 
 クライアント側ではプロセスごとに簡易レートリミッターをかけています。APIキーなしでは最大
-3 req/s、APIキーありではNCBI上限の10 req/sに対して余裕を持たせた8 req/sで送信します（NCBIは到着時刻で数えるため、回線の揺らぎ分の余裕）。HTTP 429 が返った場合は最大2回まで待機して再試行します。
+3 req/s、APIキーありではNCBI上限の10 req/sに対して余裕を持たせた8 req/sで送信します（NCBIは到着時刻で数えるため、回線の揺らぎ分の余裕）。HTTP 429・502・503・504 が返った場合は最大2回まで待機して再試行します。
 同一プロセス内の並列呼び出しは自動的に間隔調整されますが、Cloud Runなどで複数インスタンスを
 動かす場合は全インスタンス合算でNCBIの上限を超えないようにしてください。目安として、単一
 インスタンスではAPIキーありで8並列程度、APIキーなしで2並列程度までに抑える運用を推奨します。

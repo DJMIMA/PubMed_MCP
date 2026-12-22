@@ -7,6 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `get_article_metadata` (`pubmed metadata`) returns `citation.elocation_id`, PubMed's `ELocationID` of type `pii`, for articles without page numbers. When it is an article number (digits, or `e` and digits) and the article has a volume or issue, `citation_text` includes it, for example `2020;7(1):e000489`. Other forms, such as `S0140-6736(20)30183-5`, are returned but not cited. ([#96](https://github.com/DJMIMA/PubMed_MCP/issues/96))
+
+### Changed
+
+- Requests to NCBI that fail with HTTP 502, 503, or 504 are retried up to twice, as HTTP 429 already was. ([#95](https://github.com/DJMIMA/PubMed_MCP/issues/95))
+- When `search_articles` with `include_summaries` (`pubmed search --summaries true`) cannot get the summaries, it returns the PMIDs instead of failing. `summaries_error` gives the reason, the entries without a summary have an `error`, and the CLI also warns on stderr. ([#95](https://github.com/DJMIMA/PubMed_MCP/issues/95))
+- `full_text` follows the order of the article: paragraphs, lists, figures, tables, and subsections come where they stand in their section. Subsections used to come before the paragraphs of their section, and figures and tables after them. ([#94](https://github.com/DJMIMA/PubMed_MCP/issues/94))
+
+### Fixed
+
+- `get_full_text_article` (`pubmed fulltext`) includes lists placed directly under a section, one line per item (`- ...`), as well as boxed text, quotations, definition lists, and other block elements. They used to be missing without a warning, which left out the recommendations of some guidelines (for example PMC7204798). Lists in abstracts are included too. ([#94](https://github.com/DJMIMA/PubMed_MCP/issues/94))
+
 ## [1.5.1] - 2026-12-15
 
 ### Changed

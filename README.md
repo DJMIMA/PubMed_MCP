@@ -34,7 +34,7 @@
 | `find_related_articles` | Find similar articles and links to other NCBI databases with ELink |
 | `lookup_article_by_citation` | Look up PMIDs from citation data such as journal, year, volume, and first author |
 | `convert_article_ids` | Convert between PMID, PMCID, and DOI |
-| `get_full_text_article` | Get the body text of PMC articles as plain text (`full_text`; tables one row per line, cells separated by ` \| `) and their references as a separate list (`references`) |
+| `get_full_text_article` | Get the body text of PMC articles as plain text (`full_text`; list items as `- ...` lines, tables one row per line, cells separated by ` \| `) and their references as a separate list (`references`) |
 | `get_copyright_status` | Check whether full text is available (`has_full_text`) and why (`availability`: `open_access`, `author_manuscript`, `pmc_other`, `pmc_web_only`, `not_in_pmc`, `unknown`), the license (or `license_text` when there is no license code), the copyright statement, and the OA status. Uses PMC EFetch metadata (the old PMC OA Web Service was retired on 2026-08-25) |
 
 The same tools are also available from the shell as the `pubmed` command (see [CLI](#cli)).
@@ -149,7 +149,7 @@ The repository does not ship an API key. When a response includes the `echo` fro
 the `api_key` value is masked as `<redacted>`.
 
 The client applies a simple per-process rate limiter. It sends at most 3 req/s without an API key,
-and 8 req/s with one, leaving a margin below NCBI's limit of 10 req/s (NCBI counts by arrival time, so the margin absorbs network jitter). On HTTP 429 it waits and retries up to twice.
+and 8 req/s with one, leaving a margin below NCBI's limit of 10 req/s (NCBI counts by arrival time, so the margin absorbs network jitter). On HTTP 429, 502, 503, or 504 it waits and retries up to twice.
 Parallel calls within one process are spaced out automatically, but if you run multiple instances
 on Cloud Run or elsewhere, keep the total across all instances within NCBI's limit. As a guideline,
 keep a single instance to about 8 concurrent requests with an API key and about 2 without.
