@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-22
+
 ### 追加
 
 - `get_article_metadata`（`pubmed metadata`）が、頁番号の無い論文で `citation.elocation_id`（PubMed の `ELocationID` のうち `pii` 型）を返すようになりました。論文番号の形（数字のみ、または `e` と数字）で、巻か号があるときは、`2020;7(1):e000489` のように `citation_text` にも入ります。`S0140-6736(20)30183-5` のようなその他の形は、返すだけで `citation_text` には入れません。（[#96](https://github.com/DJMIMA/PubMed_MCP/issues/96)）
@@ -158,7 +160,8 @@ npm パッケージ [`@djmima/pubmed-mcp`](https://www.npmjs.com/package/@djmima
 - 同じツールをシェルから実行する `pubmed` CLI と、エージェント向けの Skill（`skills/pubmed-cli`）
 - MIT License
 
-[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.1...HEAD
+[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.3.0...v1.4.0
