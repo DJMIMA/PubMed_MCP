@@ -848,6 +848,7 @@ npm の [Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)（OIDC�
 
 npm のジョブが成功すると、同じワークフローが Docker イメージをビルドし、`X.Y.Z`・`X.Y`・`latest` のタグで `ghcr.io/djmima/pubmed-mcp` にプッシュします。追加のシークレットは不要です。
 npm と違って承認の手順はないため、イメージは npm で承認するより前に公開されます。
+npm のジョブは成功し、イメージの公開だけが失敗したときは、失敗したジョブを再実行します。`release.yml` 自体の修正が必要なときは、修正を main にマージしてから `gh workflow run release.yml -f tag=v<バージョン>` を実行します。最新の Release の Docker イメージだけを公開します（再実行では、タグの時点の `release.yml` が使われます）。
 最初のプッシュのあと、GitHub でパッケージの設定を開き、公開範囲を **Public** に変更してください（新しいパッケージは非公開で作られます）。
 
 ---
