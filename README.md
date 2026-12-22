@@ -848,6 +848,7 @@ The first release is published by hand, because Trusted Publishing can't be conf
 
 After the npm job succeeds, the same workflow builds the Docker image and pushes it to `ghcr.io/djmima/pubmed-mcp` with the tags `X.Y.Z`, `X.Y`, and `latest`. It needs no extra secrets.
 Unlike npm, there is no approval step, so the image is available before you approve the npm version.
+If the image fails while the npm job succeeds, re-run the failed jobs. If `release.yml` itself needs a fix, merge the fix into main and then run `gh workflow run release.yml -f tag=v<version>`, which publishes only the Docker image of the latest Release (a re-run would use `release.yml` as it was at the tag).
 After the first push, open the package's settings on GitHub and change its visibility to **Public** (new packages start private).
 
 ---

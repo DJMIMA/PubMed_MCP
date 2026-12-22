@@ -8,16 +8,27 @@ name: Release
 #
 # Then publishes the Docker image to GitHub Container Registry. Unlike npm,
 # this has no approval step: the image is public as soon as the jobs finish.
+#
+# Run by hand (workflow_dispatch), it publishes only the Docker image of the
+# latest Release. Use it when the image failed and needs a fix to this file:
+# re-running a Release's run uses this file as it was at the tag.
 
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the latest Release, such as v1.2.3. Publishes its Docker image only.
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   publish:
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -65,10 +76,13 @@ jobs:
       - run: npm stage publish
         if: steps.published.outputs.skip != 'true'
 
-  # Each architecture is built on its own native runner, with the same command
-  # as in ci.yml, and pushed under a tag such as 1.2.3-amd64.
+  # Each architecture is built on its own native runner and pushed under a tag
+  # such as 1.2.3-amd64. A docker-container builder makes BuildKit push the image
+  # itself: "docker push" of the arm64 image of v1.6.0 kept failing with
+  # "unknown blob".
   docker-build:
     needs: publish # so the tag and the code are checked first
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || github.event_name == 'workflow_dispatch') }}
     permissions:
       contents: read
       packages: write
@@ -83,25 +97,43 @@ jobs:
     env:
       IMAGE: ghcr.io/djmima/pubmed-mcp
       ARCH: ${{ matrix.arch }}
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
           persist-credentials: false
-      - run: docker build -t "$IMAGE:${GITHUB_REF_NAME#v}-$ARCH" .
+      # The publish job, which checks the tag of a Release, does not run here.
+      # An older version would move the X.Y and latest tags back.
+      - name: Check that the tag is the latest Release and matches package.json
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          version=$(jq -r .version package.json)
+          if [ "$TAG" != "$latest" ] || [ "$TAG" != "v$version" ]; then
+            echo "Tag $TAG must be the latest Release ($latest) and match package.json (v$version)" >&2
+            exit 1
+          fi
       - name: Log in to GitHub Container Registry
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - run: docker push "$IMAGE:${GITHUB_REF_NAME#v}-$ARCH"
+      - run: docker buildx create --use --driver docker-container
+      - run: docker buildx build --push -t "$IMAGE:${TAG#v}-$ARCH" .
 
   # Joins the two into the multi-architecture tags that users pull.
   docker-publish:
     needs: docker-build
+    # Without this, the skipped publish job of a manual run would skip this one.
+    if: ${{ !cancelled() && needs.docker-build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       packages: write
     env:
       IMAGE: ghcr.io/djmima/pubmed-mcp
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - name: Log in to GitHub Container Registry
         env:
@@ -109,7 +141,7 @@ jobs:
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Publish the version, minor, and latest tags
         run: |
-          version=${GITHUB_REF_NAME#v}
+          version=${TAG#v}
           docker buildx imagetools create \
             -t "$IMAGE:$version" -t "$IMAGE:${version%.*}" -t "$IMAGE:latest" \
             "$IMAGE:$version-amd64" "$IMAGE:$version-arm64"
