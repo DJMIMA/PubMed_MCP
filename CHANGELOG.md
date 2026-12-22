@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-22
+
 ### Added
 
 - `get_article_metadata` (`pubmed metadata`) returns `citation.elocation_id`, PubMed's `ELocationID` of type `pii`, for articles without page numbers. When it is an article number (digits, or `e` and digits) and the article has a volume or issue, `citation_text` includes it, for example `2020;7(1):e000489`. Other forms, such as `S0140-6736(20)30183-5`, are returned but not cited. ([#96](https://github.com/DJMIMA/PubMed_MCP/issues/96))
@@ -158,7 +160,8 @@ The first release, published to npm as [`@djmima/pubmed-mcp`](https://www.npmjs.
 - The `pubmed` CLI, which runs the same tools from the shell, and an agent skill (`skills/pubmed-cli`)
 - MIT License
 
-[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.1...HEAD
+[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.3.0...v1.4.0
