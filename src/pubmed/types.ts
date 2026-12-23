@@ -100,7 +100,28 @@ export interface ArticleBook {
   editors: ArticleAuthor[];
 }
 
+/**
+ * A retraction, expression of concern, or correction published about an article.
+ * retracted_and_republished and corrected_and_republished come from PubMed only.
+ */
+export interface ArticleNotice {
+  type:
+    | 'retraction'
+    | 'expression_of_concern'
+    | 'correction'
+    | 'retracted_and_republished'
+    | 'corrected_and_republished';
+  /** Where the notice was published, e.g. "Lancet. 2010 Feb 6;375(9713):445. doi: ..."; may be empty. */
+  citation: string;
+  /** PMID of the notice itself. */
+  pmid?: string;
+  /** PMCID of the notice itself (full text only). */
+  pmcid?: string;
+}
+
 export interface ArticleMetadata {
+  /** Present only when there is a notice about the article; listed first so that it is not missed. */
+  notices?: ArticleNotice[];
   identifiers: ArticleIdentifiers;
   title: string;
   abstract: string;
@@ -211,6 +232,8 @@ export interface FullTextIdentifiers {
 }
 
 export interface FullTextArticle {
+  /** Present only when PMC links a notice to the article; listed first so that it is not missed. */
+  notices?: ArticleNotice[];
   identifiers: FullTextIdentifiers;
   title: string;
   abstract: string;

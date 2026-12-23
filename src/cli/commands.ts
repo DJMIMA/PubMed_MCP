@@ -11,6 +11,7 @@
 
 import { z } from 'zod';
 import type { NcbiClient } from '../pubmed/client.js';
+import type { ArticleNotice } from '../pubmed/types.js';
 import { searchArticles, searchArticlesSchema } from '../tools/searchArticles.js';
 import {
   getArticleMetadata,
@@ -158,6 +159,24 @@ Example:
 
 // ─── metadata ───────────────────────────────────────────────────────────────
 
+/**
+ * Warning that names articles with a retraction or expression of concern, which
+ * a jq filter for other fields would miss. Corrections are only in the JSON.
+ */
+function noticeWarning(articles: Array<{ id: string; notices?: ArticleNotice[] }>): string {
+  const idsWith = (...types: Array<ArticleNotice['type']>) =>
+    articles.filter((a) => a.notices?.some((n) => types.includes(n.type))).map((a) => a.id);
+  const retracted = idsWith('retraction', 'retracted_and_republished');
+  const concern = idsWith('expression_of_concern').filter((id) => !retracted.includes(id));
+  return [
+    retracted.length ? `retracted: ${retracted.join(', ')}` : '',
+    concern.length ? `expression of concern: ${concern.join(', ')}` : '',
+  ]
+    .filter(Boolean)
+    .map((text) => `${text} (see notices)`)
+    .join('; ');
+}
+
 const metadata: Command = {
   name: 'metadata',
   tool: 'get_article_metadata',
@@ -173,8 +192,10 @@ keywords, article types, and citation_text, a one-line reference such as
 "Jumper J, et al. Nature. 2021;596(7873):583-589. PMID: 34265844. doi:..."
 (same JSON as get_article_metadata). Books and book chapters such as
 GeneReviews have empty journal fields and a book object (title, publisher,
-editors). PMIDs that PubMed does not return are listed in errors and named
-on stderr. Lists longer than ${MAX_METADATA_PMIDS} PMIDs are fetched in batches and merged.
+editors). Retractions, expressions of concern, and corrections are listed in
+notices; retracted articles and those with an expression of concern are also
+named on stderr. PMIDs that PubMed does not return are listed in errors and
+named on stderr. Lists longer than ${MAX_METADATA_PMIDS} PMIDs are fetched in batches and merged.
 
 Options:
   --authors <mode>       all (default) | first_last | first | none
@@ -213,18 +234,21 @@ Example:
       important_legal_notice: results[0].important_legal_notice,
     };
     const requested = output.count + errors.length;
+    const warning = [
+      errors.length
+        ? `got ${output.count} of ${requested} PMIDs; not returned by PubMed: ` +
+          `${errors.map((e) => e.pmid).join(', ')} (listed in errors)`
+        : '',
+      noticeWarning(articles.map((a) => ({ id: a.identifiers.pmid, notices: a.notices }))),
+    ]
+      .filter(Boolean)
+      .join('; ');
     return {
       output,
       summary: errors.length
         ? `${output.count} of ${plural(requested, 'article')}`
         : plural(output.count, 'article'),
-      ...(errors.length
-        ? {
-            warning:
-              `got ${output.count} of ${requested} PMIDs; not returned by PubMed: ` +
-              `${errors.map((e) => e.pmid).join(', ')} (listed in errors)`,
-          }
-        : {}),
+      ...(warning ? { warning } : {}),
     };
   },
 };
@@ -492,7 +516,9 @@ const fulltext: Command = {
 Get the full text of PMC articles (same JSON as get_full_text_article).
 full_text holds the body as plain text: all sections, figure captions, and
 tables, one table row per line with cells separated by " | ". references lists
-the references separately. Articles whose publisher does not allow full-text
+the references separately. Exponents are written as 10^9/L and superscript
+citations as [12]. Retractions, expressions of concern, and corrections are
+listed in notices; the first two are also named on stderr. Articles whose publisher does not allow full-text
 download are listed in errors. Lists longer than ${MAX_FULL_TEXT_IDS} PMCIDs are
 fetched in batches and merged.
 
@@ -520,9 +546,13 @@ Example:
       errors: results.flatMap((r) => r.errors),
       count: articles.length,
     };
+    const warning = noticeWarning(
+      articles.map((a) => ({ id: a.identifiers.pmcid, notices: a.notices }))
+    );
     return {
       output,
       summary: `${plural(output.count, 'article')}, ${output.errors.length} unavailable`,
+      ...(warning ? { warning } : {}),
     };
   },
 };

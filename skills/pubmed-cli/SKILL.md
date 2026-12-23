@@ -15,7 +15,8 @@ If `pubmed --help` fails, the CLI is not installed; use the PubMed MCP tools ins
 2. Pass all IDs to one invocation, as arguments or one per line on stdin with `-`. The CLI splits long lists into batches and paces requests under NCBI's rate limit. Do not run several `pubmed` processes in parallel; together they can exceed the limit.
 3. Before concluding that a low or zero `total_count` means no literature exists, check `query_translation`, `warnings`, and `errors` in the search output.
 4. Exit status is 0 on success, 1 when NCBI or a file operation fails, and 2 for invalid usage; the reason is on stderr. Use `set -o pipefail` in pipelines.
-5. On Windows, run pipelines in Git Bash or PowerShell 7. In Windows PowerShell 5.1, write files with `-o` rather than `>`, which would save them as UTF-16.
+5. `pubmed metadata` and `pubmed fulltext` name retracted articles and those with an expression of concern on stderr. Do not cite one without telling the user; details are in `.notices[]`.
+6. On Windows, run pipelines in Git Bash or PowerShell 7. In Windows PowerShell 5.1, write files with `-o` rather than `>`, which would save them as UTF-16.
 
 ## Commands
 
@@ -34,11 +35,11 @@ Options are the MCP parameters in kebab-case: `--max-results`, `--retstart`, `--
 ## Output fields
 
 - search: `.pmids[]`, `.total_count`, `.has_more`, `.query_translation`, `.warnings`, `.errors`; with `--summaries true` also `.summaries[]` (`.pmid`, `.title`, `.year`, `.journal`, and `.error` when NCBI has no summary), and `.summaries_error` when NCBI failed to return them (the PMIDs are still complete)
-- metadata: `.articles[]` with `.identifiers.pmid`, `.identifiers.doi`, `.identifiers.pmcid`, `.title`, `.abstract`, `.authors[]` (`.last_name`, `.fore_name`, `.initials`, `.collective_name` for group authors, `.affiliations[]` only with `--affiliations true`), `.author_count`, `.journal.title`, `.journal.iso_abbreviation`, `.publication_date.year`, `.mesh_terms[]`, `.keywords[]`, `.article_types[]`, `.citation` (`.volume`, `.issue`, `.pages`, or `.elocation_id` such as `e000489` when there are no pages), `.citation_text` (one-line reference: `Jumper J, et al. Nature. 2021;596(7873):583-589. PMID: 34265844. doi:...`; missing parts are left out); book records such as GeneReviews chapters have empty `.journal` and `.citation` and a `.book` (`.title`, `.publisher`, `.publisher_location`, `.date_range`, `.accession`, `.editors[]`); PMIDs that PubMed did not return in `.errors[]` (`.pmid`, `.error`), also named on stderr
+- metadata: `.articles[]` with `.notices[]` (only when there are any: `.type` is `retraction`, `expression_of_concern`, `correction`, `retracted_and_republished`, or `corrected_and_republished`; `.citation`, `.pmid`), `.identifiers.pmid`, `.identifiers.doi`, `.identifiers.pmcid`, `.title`, `.abstract`, `.authors[]` (`.last_name`, `.fore_name`, `.initials`, `.collective_name` for group authors, `.affiliations[]` only with `--affiliations true`), `.author_count`, `.journal.title`, `.journal.iso_abbreviation`, `.publication_date.year`, `.mesh_terms[]`, `.keywords[]`, `.article_types[]`, `.citation` (`.volume`, `.issue`, `.pages`, or `.elocation_id` such as `e000489` when there are no pages), `.citation_text` (one-line reference: `Jumper J, et al. Nature. 2021;596(7873):583-589. PMID: 34265844. doi:...`; missing parts are left out); book records such as GeneReviews chapters have empty `.journal` and `.citation` and a `.book` (`.title`, `.publisher`, `.publisher_location`, `.date_range`, `.accession`, `.editors[]`); PMIDs that PubMed did not return in `.errors[]` (`.pmid`, `.error`), also named on stderr
 - related: `.linksets[].linksetdbs[].links[]`; `citing_pmc_articles` gives PMC IDs without the `PMC` prefix
 - citation: `.citations[]` with `.key` and `.pmid` (`""` when not found)
 - convert: `.records[]` with `.pmid`, `.pmcid`, `.doi`, `."requested-id"`, `.errmsg`
-- fulltext: `.articles[]` with `.identifiers.pmcid`, `.title`, `.full_text` (body only; list items as `- ...` lines; each table row on its own line, cells separated by ` | `; in NIH author manuscripts the figures and tables come after the body text), `.references[]` (one formatted reference each, label first); unavailable IDs in `.errors[]`
+- fulltext: `.articles[]` with `.identifiers.pmcid`, `.title`, `.full_text` (body only; list items as `- ...` lines; each table row on its own line, cells separated by ` | `; in NIH author manuscripts the figures and tables come after the body text; exponents as `10^9/L`, superscript citations as `[12]`), `.references[]` (one formatted reference each, label first), `.notices[]` (as for metadata, also with `.pmcid`); unavailable IDs in `.errors[]`
 - copyright: `.statuses[]` with `.pmid`, `.pmcid`, `.has_full_text`, `.availability` (`open_access`, `author_manuscript`, `pmc_other`, `pmc_web_only`, `not_in_pmc`, `unknown`), `.license` or `.license_text`, `.is_open_access`
 
 ## Recipes
@@ -62,6 +63,9 @@ jq -r '.pmids[]' search.json | pubmed metadata - --authors first_last -o meta.js
 
 # Reference list, one line per article (the first author is kept even with --authors none)
 jq -r '.articles[].citation_text' meta.json > references.txt
+
+# Retractions, expressions of concern, and corrections
+jq -r '.articles[] | .identifiers.pmid as $p | .notices[]? | [$p, .type, .citation] | @tsv' meta.json
 
 # One abstract
 jq -r --arg p 34265844 '.articles[] | select(.identifiers.pmid == $p) | .abstract' meta.json

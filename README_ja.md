@@ -30,11 +30,11 @@
 | Tool | 説明 |
 |------|------|
 | `search_articles` | PubMed構文またはキーワードで文献を検索。ATM診断・フィールド制限・日付フィルタ・ソート・ページネーション対応。`include_summaries` を指定すると、各ヒットのタイトル・年・雑誌も返す |
-| `get_article_metadata` | PMIDを指定してタイトル・抄録・著者・MeSH語・キーワードなどを取得。引用リスト用の1行の書誌情報 `citation_text` も返す。GeneReviews などの書籍・書籍の章にも対応。PubMed が返さなかった PMID は `errors` に入る |
+| `get_article_metadata` | PMIDを指定してタイトル・抄録・著者・MeSH語・キーワードなどを取得。引用リスト用の1行の書誌情報 `citation_text` も返す。GeneReviews などの書籍・書籍の章にも対応。撤回・懸念表明・訂正は `notices` に、PubMed が返さなかった PMID は `errors` に入る |
 | `find_related_articles` | ELinkを使って関連文献や他DBへのリンクを検索 |
 | `lookup_article_by_citation` | 雑誌名・年・巻・筆頭著者などの引用情報からPMIDを逆引き |
 | `convert_article_ids` | PMID・PMCID・DOI を相互変換 |
-| `get_full_text_article` | PMC記事の本文をプレーンテキストで取得（`full_text`。箇条書きは1項目を `- ...` の1行にし、表は行ごとに改行し、セルは ` \| ` 区切り）。参考文献は別のリスト（`references`）で返す |
+| `get_full_text_article` | PMC記事の本文をプレーンテキストで取得（`full_text`。箇条書きは1項目を `- ...` の1行にし、表は行ごとに改行し、セルは ` \| ` 区切り、指数は `10^9/L` の形）。参考文献は別のリスト（`references`）で返す。撤回・懸念表明・訂正は `notices` に入る |
 | `get_copyright_status` | 全文取得の可否（`has_full_text`）とその理由（`availability`：`open_access`、`author_manuscript`、`pmc_other`、`pmc_web_only`、`not_in_pmc`、`unknown`）・ライセンス（ライセンスコードが無いときは `license_text`）・著作権表示・OAステータスを確認。PMCのEFetchメタデータを使用（旧PMC OA Web Serviceは2026-08-25に廃止） |
 
 同じツールは、シェルから `pubmed` コマンドとしても実行できます（「[CLI](#cli)」を参照）。
