@@ -56,11 +56,13 @@ export const searchArticlesSchema = {
     ),
   sort: z
     .enum(['relevance', 'pub_date', 'author', 'journal_name'])
+    .default('relevance')
     .optional()
     .describe(
       'Sort order for results. ' +
-        'relevance: most relevant first; ' +
-        'pub_date: most recent first; ' +
+        'relevance: most relevant first (default); ' +
+        'pub_date: most recent first, for the latest literature or when paging ' +
+        'through every result, since the relevance order can shift between requests; ' +
         'author: alphabetical by first author; ' +
         'journal_name: alphabetical by journal.'
     ),
@@ -134,7 +136,7 @@ export async function searchArticles(
     term: params.query,
     retmax,
     retstart,
-    sort: params.sort ? SORT_MAP[params.sort] : undefined,
+    sort: SORT_MAP[params.sort ?? 'relevance'],
     ...(params.field ? { field: params.field } : {}),
     datetype: params.datetype ?? 'pdat',
     ...dateRange(params.date_from, params.date_to),

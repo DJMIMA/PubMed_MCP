@@ -118,6 +118,23 @@ describe('searchArticles', () => {
     expect(result.has_more).toBe(false);
   });
 
+  it('sorts by relevance unless another order is given', async () => {
+    mockEsearch.mockResolvedValue({
+      count: '0',
+      retmax: '20',
+      retstart: '0',
+      idlist: [],
+      translationset: [],
+      querytranslation: '',
+    });
+
+    await searchArticles({ query: 'test' }, mockClient);
+    await searchArticles({ query: 'test', sort: 'pub_date' }, mockClient);
+
+    expect(mockEsearch.mock.calls.map(([params]) => params.sort)).toEqual(['relevance', 'pub_date']);
+    expect(searchArticlesSchema.sort.parse(undefined)).toBe('relevance');
+  });
+
   it('maps sort parameter values to NCBI API values', async () => {
     mockEsearch.mockResolvedValue({
       count: '0',

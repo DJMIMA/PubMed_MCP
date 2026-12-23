@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- `search_articles` (`pubmed search`) sorts by relevance when `sort` is not given, so that key papers come first. It used to follow NCBI's default order, which lists recently added articles first. The articles found are the same; use `pub_date` for the newest first.
 - Superscript reference citations in `full_text` are written in brackets: `HLH-94[66]` instead of `HLH-9466`.
 
 ### Fixed

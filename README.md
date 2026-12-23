@@ -29,7 +29,7 @@
 
 | Tool | Description |
 |------|-------------|
-| `search_articles` | Search PubMed with PubMed syntax or keywords. Supports ATM diagnostics, field restriction, date filters, sorting, and pagination. With `include_summaries`, also returns the title, year, and journal of each hit |
+| `search_articles` | Search PubMed with PubMed syntax or keywords. Supports ATM diagnostics, field restriction, date filters, sorting (by relevance unless `sort` is given), and pagination. With `include_summaries`, also returns the title, year, and journal of each hit |
 | `get_article_metadata` | Get the title, abstract, authors, MeSH terms, keywords, and more for given PMIDs, plus `citation_text`, a one-line reference for a citation list. Also covers books and book chapters such as GeneReviews; Retractions, expressions of concern, and corrections are listed in `notices`, and PMIDs that PubMed does not return in `errors` |
 | `find_related_articles` | Find similar articles and links to other NCBI databases with ELink |
 | `lookup_article_by_citation` | Look up PMIDs from citation data such as journal, year, volume, and first author |

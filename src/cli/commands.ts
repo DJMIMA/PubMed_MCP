@@ -104,7 +104,8 @@ and errors (same JSON as the search_articles MCP tool).
 Options:
   --max-results <n>   PMIDs to return, 1-10000 (default 20)
   --retstart <n>      Offset of the first PMID, for paging (default 0)
-  --sort <order>      relevance | pub_date | author | journal_name
+  --sort <order>      relevance (default) | pub_date (newest first; also
+                      steadier for paging) | author | journal_name
   --field <field>     Restrict untagged terms to one field:
                       title | tiab | mesh | author | journal | affiliation
   --date-from <date>  Start date: YYYY, YYYY/MM, or YYYY/MM/DD

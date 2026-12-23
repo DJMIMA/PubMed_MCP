@@ -32,6 +32,8 @@ If `pubmed --help` fails, the CLI is not installed; use the PubMed MCP tools ins
 
 Options are the MCP parameters in kebab-case: `--max-results`, `--retstart`, `--sort`, `--field`, `--date-from`, `--date-to`, `--datetype`, `--summaries`, `--link-type`, `--id-type`, `--authors`, `--affiliations`. Run `pubmed <command> --help` for details.
 
+Search results come in order of relevance. Use `--sort pub_date` for the latest literature, or when paging with `--retstart`, since the relevance order can shift between requests.
+
 ## Output fields
 
 - search: `.pmids[]`, `.total_count`, `.has_more`, `.query_translation`, `.warnings`, `.errors`; with `--summaries true` also `.summaries[]` (`.pmid`, `.title`, `.year`, `.journal`, and `.error` when NCBI has no summary), and `.summaries_error` when NCBI failed to return them (the PMIDs are still complete)
