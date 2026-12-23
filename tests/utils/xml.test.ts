@@ -1004,3 +1004,119 @@ describe('parsePmcAccessXml', () => {
     ]);
   });
 });
+
+const pmcArticle = (body: string, meta = '', back = '') => `<pmc-articleset><article>
+  <front><article-meta><article-id pub-id-type="pmcid">PMC1</article-id>${meta}</article-meta></front>
+  <body><p>${body}</p></body>${back}
+</article></pmc-articleset>`;
+
+describe('superscripts', () => {
+  const fullText = (body: string) => parsePmcEfetchXml(pmcArticle(body))[0].full_text;
+
+  it.each([
+    ['50 × 10<sup>9</sup>/L', '50 × 10^9/L'],
+    ['50 × 10 <sup>9</sup>/L', '50 × 10 ^9/L'],
+    ['10<sup>&#x2212;3</sup> M', '10^−3 M'],
+    ['10<italic><sup>-3</sup></italic> M', '10^-3 M'],
+    ['30 mg/m<sup>2</sup>', '30 mg/m^2'],
+    ['Ca<sup>2+</sup>', 'Ca^2+'],
+    ['2<sup>−ΔΔCt</sup>', '2^−ΔΔCt'],
+  ])('writes the exponent of %s with a caret', (xml, expected) => {
+    expect(fullText(xml)).toBe(expected);
+  });
+
+  it.each([
+    ['CD34<sup>+</sup>CD38<sup>−</sup> cells', 'CD34+CD38− cells'],
+    ['[<sup>18</sup>F]FDG', '[18F]FDG'],
+    ['10 <sup>18</sup>F-FDG scans', '10 18F-FDG scans'],
+    ['JAK2<sup>V617F</sup>', 'JAK2V617F'],
+    ['the 1<sup>st</sup> cycle', 'the 1st cycle'],
+  ])('leaves %s as plain text', (xml, expected) => {
+    expect(fullText(xml)).toBe(expected);
+  });
+
+  const cite = (n: number) => `<xref ref-type="bibr" rid="R${n}">${n}</xref>`;
+
+  it('writes superscript citations in brackets', () => {
+    expect(fullText(`HLH-94<sup>${cite(66)}</sup> and MAS.<sup>${cite(3)}–${cite(5)}</sup>`)).toBe(
+      'HLH-94[66] and MAS.[3–5]'
+    );
+    expect(fullText('Thorax.<xref rid="R1" ref-type="bibr"><sup>1</sup></xref>')).toBe('Thorax.[1]');
+  });
+
+  it('does not add a second pair of brackets', () => {
+    expect(fullText(`A<sup>[${cite(1)}]</sup> B [<sup>${cite(2)}</sup>] C [${cite(3)}]`)).toBe(
+      'A[1] B [2] C [3]'
+    );
+  });
+
+  it('does not join a table cell to the superscript of the next one', () => {
+    const table =
+      '<table-wrap><table><tbody><tr><td>5</td><td><sup>1</sup>Note</td></tr></tbody></table></table-wrap>';
+    expect(fullText(table)).toBe('| 5 | 1Note |');
+  });
+
+  it('keeps exponents in PubMed titles and abstracts', () => {
+    const [article] = parsePubmedEfetchXml(`<PubmedArticleSet><PubmedArticle><MedlineCitation>
+      <PMID>1</PMID><Article><ArticleTitle>Platelets below 30&#xd7;10<sup>9</sup>/L</ArticleTitle>
+      <Abstract><AbstractText>Dose 375 mg/m<sup>2</sup>.</AbstractText></Abstract></Article>
+    </MedlineCitation></PubmedArticle></PubmedArticleSet>`);
+    expect(article.title).toBe('Platelets below 30×10^9/L');
+    expect(article.abstract).toBe('Dose 375 mg/m^2.');
+  });
+});
+
+describe('notices', () => {
+  const pubmed = (entries: string) =>
+    parsePubmedEfetchXml(`<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>1</PMID>
+      <CommentsCorrectionsList>${entries}</CommentsCorrectionsList>
+    </MedlineCitation></PubmedArticle></PubmedArticleSet>`)[0];
+  const entry = (type: string, pmid = '') =>
+    `<CommentsCorrections RefType="${type}"><RefSource>${type} source</RefSource>${pmid && `<PMID Version="1">${pmid}</PMID>`}</CommentsCorrections>`;
+
+  it('lists notices about a PubMed article', () => {
+    const { notices } = pubmed(
+      entry('CommentIn', '9') +
+        entry('RetractionIn', '2') +
+        entry('ExpressionOfConcernIn', '3') +
+        entry('ErratumIn') +
+        entry('RetractedandRepublishedIn', '4') +
+        entry('CorrectedandRepublishedIn', '5')
+    );
+    expect(notices).toEqual([
+      { type: 'retraction', citation: 'RetractionIn source', pmid: '2' },
+      { type: 'expression_of_concern', citation: 'ExpressionOfConcernIn source', pmid: '3' },
+      { type: 'correction', citation: 'ErratumIn source' },
+      { type: 'retracted_and_republished', citation: 'RetractedandRepublishedIn source', pmid: '4' },
+      { type: 'corrected_and_republished', citation: 'CorrectedandRepublishedIn source', pmid: '5' },
+    ]);
+  });
+
+  it('leaves notices out of a retraction notice and of an article without any', () => {
+    expect(pubmed(entry('RetractionOf', '2') + entry('ErratumFor', '3'))).not.toHaveProperty('notices');
+    expect(parsePmcEfetchXml(pmcArticle('Text.'))[0]).not.toHaveProperty('notices');
+  });
+
+  it('lists notices that PMC links to an article', () => {
+    const meta = `
+      <related-article related-article-type="retraction-forward" ext-link-type="pmc" xlink:href="PMC6598691"><article-title>Notice of retraction</article-title><volume>142</volume><issue>7</issue><date><day>30</day><month>5</month><year>2019</year></date><fpage>e38</fpage><lpage>e38</lpage><source>Brain</source><pub-id pub-id-type="doi">10.1/x</pub-id><pub-id pub-id-type="pmid">31145450</pub-id></related-article>
+      <related-article related-article-type="expression-of-concern" ext-link-type="pubmed" xlink:href="42"/>
+      <related-article related-article-type="commentary" ext-link-type="pmc" xlink:href="PMC9"/>`;
+    expect(parsePmcEfetchXml(pmcArticle('Text.', meta))[0].notices).toEqual([
+      {
+        type: 'retraction',
+        citation: 'Notice of retraction. Brain. 2019;142(7):e38. doi: 10.1/x',
+        pmid: '31145450',
+        pmcid: 'PMC6598691',
+      },
+      { type: 'expression_of_concern', citation: '', pmid: '42' },
+    ]);
+  });
+
+  it('ignores notices about a cited article', () => {
+    const back = `<back><ref-list><ref id="B1"><element-citation><source>Cited</source>
+      <related-article related-article-type="retraction-forward" ext-link-type="pmc" xlink:href="PMC2"/>
+    </element-citation></ref></ref-list></back>`;
+    expect(parsePmcEfetchXml(pmcArticle('Text.', '', back))[0]).not.toHaveProperty('notices');
+  });
+});

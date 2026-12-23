@@ -12,6 +12,7 @@ import type {
   ArticleCitation,
   ArticleIdentifiers,
   ArticleJournal,
+  ArticleNotice,
   ArticlePublicationDate,
   FullTextArticle,
   FullTextIdentifiers,
@@ -31,6 +32,7 @@ const ALWAYS_ARRAY_PUBMED = new Set([
   'AffiliationInfo',
   'OtherAbstract',
   'ELocationID',
+  'CommentsCorrections',
   'Grant',
   'AuthorList',
 ]);
@@ -356,7 +358,10 @@ function parsePubmedArticle(wrapper: any): ParsedPubmedArticle {
     if (value) citationInfo.elocation_id = value;
   }
 
+  const notices = parsePubmedNotices(citation?.CommentsCorrectionsList);
+
   return {
+    ...(notices.length > 0 ? { notices } : {}),
     identifiers,
     title,
     abstract,
@@ -371,6 +376,29 @@ function parsePubmedArticle(wrapper: any): ParsedPubmedArticle {
     language,
     citation: citationInfo,
   };
+}
+
+// RefType values that say something was published about this article. The
+// opposite direction (RetractionOf, ErratumFor, ...) marks the notice itself.
+const PUBMED_NOTICE_TYPES = new Map<unknown, ArticleNotice['type']>([
+  ['RetractionIn', 'retraction'],
+  ['RetractedandRepublishedIn', 'retracted_and_republished'],
+  ['ExpressionOfConcernIn', 'expression_of_concern'],
+  ['CorrectedandRepublishedIn', 'corrected_and_republished'],
+  ['ErratumIn', 'correction'],
+]);
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function parsePubmedNotices(list: any): ArticleNotice[] {
+  const notices: ArticleNotice[] = [];
+  for (const node of asArray(list?.CommentsCorrections)) {
+    const entry = node as Record<string, unknown>;
+    const type = PUBMED_NOTICE_TYPES.get(entry?._RefType);
+    if (!type) continue;
+    const pmid = extractText(entry.PMID);
+    notices.push({ type, citation: extractText(entry.RefSource), ...(pmid ? { pmid } : {}) });
+  }
+  return notices;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -458,8 +486,10 @@ function parsePmcArticle(article: any): FullTextArticle {
     : '';
   const full_text = cleanPmcText([bodyText, floatsText].filter(Boolean).join('\n'));
   const references = back ? extractPmcReferences(back) : [];
+  const notices = parsePmcNotices(articleMeta?.['related-article']);
 
   return {
+    ...(notices.length > 0 ? { notices } : {}),
     identifiers,
     title,
     abstract,
@@ -467,6 +497,58 @@ function parsePmcArticle(article: any): FullTextArticle {
     full_text,
     ...(references.length > 0 ? { references } : {}),
   };
+}
+
+// related-article-type values that say something was published about this
+// article; "retracted-article" and "corrected-article" mark the notice itself.
+const PMC_NOTICE_TYPES = new Map<unknown, ArticleNotice['type']>([
+  ['retraction-forward', 'retraction'],
+  ['expression-of-concern', 'expression_of_concern'],
+  ['correction-forward', 'correction'],
+]);
+
+/**
+ * Notices from the <related-article> elements of <article-meta>. Those inside
+ * references are about the cited article, so they must not be passed in.
+ */
+function parsePmcNotices(relatedArticles: unknown): ArticleNotice[] {
+  const notices: ArticleNotice[] = [];
+  for (const node of asArray(relatedArticles)) {
+    const related = node as Record<string, unknown>;
+    const type = PMC_NOTICE_TYPES.get(related?.['_related-article-type']);
+    if (!type) continue;
+
+    // IDs come as <pub-id> elements or, in short entries, only as the link.
+    const linkType = related['_ext-link-type'];
+    const href = extractText(related['_xlink:href']);
+    const idOf = (idType: string) =>
+      extractText(
+        asArray(related['pub-id']).find(
+          (id) => (id as Record<string, unknown>)?.['_pub-id-type'] === idType
+        )
+      );
+    const pmid = idOf('pmid') || (linkType === 'pubmed' ? href : '');
+    const pmcid = idOf('pmcid') || (linkType === 'pmc' ? href : '');
+    const doi = idOf('doi') || (linkType === 'doi' ? href : '');
+
+    const citation = formatElementCitation({
+      'article-title': related['article-title'],
+      source: related.source ?? related['_journal-id'],
+      year: (related.date as Record<string, unknown> | undefined)?.year,
+      volume: related.volume ?? related._vol,
+      issue: related.issue ?? related._issue,
+      fpage: related.fpage ?? related._page,
+      lpage: related.lpage,
+      'elocation-id': related['elocation-id'] ?? related['_elocation-id'],
+    });
+    notices.push({
+      type,
+      citation: cleanPmcText([citation, doi && `doi: ${doi}`].filter(Boolean).join(' ')),
+      ...(pmid ? { pmid } : {}),
+      ...(pmcid ? { pmcid } : {}),
+    });
+  }
+  return notices;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -971,16 +1053,57 @@ export function extractText(node: unknown): string {
 }
 
 function normalizePubmedXml(xml: string): string {
-  return normalizeCharacters(unwrapInlineTags(xml, PUBMED_INLINE_TAGS_TO_UNWRAP));
+  const marked = markSuperscripts(normalizeCharacters(xml), PUBMED_INLINE_TAGS_TO_UNWRAP);
+  return unwrapInlineTags(marked, PUBMED_INLINE_TAGS_TO_UNWRAP);
 }
 
 function normalizePmcXml(xml: string): string {
-  const unwrapped = unwrapInlineTags(xml, PMC_INLINE_TAGS_TO_UNWRAP)
+  const marked = markSuperscripts(normalizeCharacters(xml), PMC_INLINE_TAGS_TO_UNWRAP);
+  const unwrapped = unwrapInlineTags(marked, PMC_INLINE_TAGS_TO_UNWRAP)
     // fast-xml-parser groups children by name, which would separate <th> from
     // <td> in a row that mixes them. As one name they keep their column order.
     .replace(/<th(?=[\s/>])/g, '<td')
     .replace(/<\/th\s*>/g, '</td>');
-  return normalizeCharacters(markBlockPositions(flattenMixedCitations(unwrapped)));
+  return markBlockPositions(flattenMixedCitations(unwrapped));
+}
+
+const BIBR_XREF = '<xref\\b[^>]*\\bref-type\\s*=\\s*["\']bibr["\'][^>]*>';
+const BIBR_XREF_PATTERN = new RegExp(BIBR_XREF, 'i');
+// <xref ref-type="bibr"><sup>1</sup></xref>, the other nesting of a superscript citation.
+const XREF_AROUND_SUP_PATTERN = new RegExp(
+  `(${BIBR_XREF})\\s*<sup\\b[^>]*>([^<]*)</sup>\\s*</xref>`,
+  'gi'
+);
+const SUPERSCRIPT_PATTERN = /<sup\b[^>]*>((?:(?!<sup\b)[\s\S])*?)<\/sup>/gi;
+// "9", "−9", "2+", or "−ΔΔCt", but not the sign alone of "CD34+".
+const EXPONENT_PATTERN = /^(?:[+\p{Pd}−]\s*)?\d|^[\p{Pd}−]\s*[Δ∆]/u;
+
+/**
+ * Keep superscripts readable once their tags are gone. A number written as an
+ * exponent after a letter, digit, or closing parenthesis gets a caret, since
+ * 10<sup>9</sup>/L would otherwise read as "109/L". Superscript reference
+ * citations get brackets: HLH-94<sup>66</sup> becomes "HLH-94[66]". Other
+ * superscripts, as in CD4<sup>+</sup> or <sup>18</sup>F, stay plain text.
+ */
+function markSuperscripts(xml: string, inlineTags: readonly string[]): string {
+  const trailingInlineTags = new RegExp(`(?:</?(?:${inlineTags.join('|')})\\b[^>]*>)+$`, 'i');
+  return xml
+    .replace(XREF_AROUND_SUP_PATTERN, '<sup>$1$2</xref></sup>')
+    .replace(/<\/sup><sup\b[^>]*>/gi, '')
+    .replace(SUPERSCRIPT_PATTERN, (match: string, inner: string, offset: number, all: string) => {
+      const text = inner.replace(/<[^>]*>/g, '').trim();
+      const before = all.slice(Math.max(0, offset - 300), offset).replace(trailingInlineTags, '');
+      if (BIBR_XREF_PATTERN.test(inner)) {
+        return /^[[(]/.test(text) || /[[(]\s*$/.test(before) ? inner : `[${inner}]`;
+      }
+      if (!EXPONENT_PATTERN.test(text)) return inner;
+      if (/[\p{L}\p{N})]$/u.test(before)) return `^${inner.trimStart()}`;
+      // "10 <sup>9</sup>/L", but not "10 <sup>18</sup>F-FDG scans".
+      const after = all.slice(offset + match.length, offset + match.length + 1);
+      return /(?<![\d.,])10\s+$/.test(before) && !/\p{L}/u.test(after)
+        ? `^${inner.trimStart()}`
+        : inner;
+    });
 }
 
 // fast-xml-parser groups children by name, which loses the order of, for

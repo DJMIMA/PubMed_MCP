@@ -29,12 +29,12 @@
 
 | Tool | Description |
 |------|-------------|
-| `search_articles` | Search PubMed with PubMed syntax or keywords. Supports ATM diagnostics, field restriction, date filters, sorting, and pagination. With `include_summaries`, also returns the title, year, and journal of each hit |
-| `get_article_metadata` | Get the title, abstract, authors, MeSH terms, keywords, and more for given PMIDs, plus `citation_text`, a one-line reference for a citation list. Also covers books and book chapters such as GeneReviews; PMIDs that PubMed does not return are listed in `errors` |
+| `search_articles` | Search PubMed with PubMed syntax or keywords. Supports ATM diagnostics, field restriction, date filters, sorting (by relevance unless `sort` is given), and pagination. With `include_summaries`, also returns the title, year, and journal of each hit |
+| `get_article_metadata` | Get the title, abstract, authors, MeSH terms, keywords, and more for given PMIDs, plus `citation_text`, a one-line reference for a citation list. Also covers books and book chapters such as GeneReviews; Retractions, expressions of concern, and corrections are listed in `notices`, and PMIDs that PubMed does not return in `errors` |
 | `find_related_articles` | Find similar articles and links to other NCBI databases with ELink |
 | `lookup_article_by_citation` | Look up PMIDs from citation data such as journal, year, volume, and first author |
 | `convert_article_ids` | Convert between PMID, PMCID, and DOI |
-| `get_full_text_article` | Get the body text of PMC articles as plain text (`full_text`; list items as `- ...` lines, tables one row per line, cells separated by ` \| `) and their references as a separate list (`references`) |
+| `get_full_text_article` | Get the body text of PMC articles as plain text (`full_text`; list items as `- ...` lines, tables one row per line, cells separated by ` \| `; exponents as `10^9/L`) and their references as a separate list (`references`). Retractions, expressions of concern, and corrections are listed in `notices` |
 | `get_copyright_status` | Check whether full text is available (`has_full_text`) and why (`availability`: `open_access`, `author_manuscript`, `pmc_other`, `pmc_web_only`, `not_in_pmc`, `unknown`), the license (or `license_text` when there is no license code), the copyright statement, and the OA status. Uses PMC EFetch metadata (the old PMC OA Web Service was retired on 2026-08-25) |
 
 The same tools are also available from the shell as the `pubmed` command (see [CLI](#cli)).

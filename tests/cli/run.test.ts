@@ -327,6 +327,36 @@ describe('metadata', () => {
     );
   });
 
+  it('names retracted articles and expressions of concern on stderr', async () => {
+    const article = (pmid: string, ...refTypes: string[]) =>
+      `<PubmedArticle><MedlineCitation><PMID>${pmid}</PMID><CommentsCorrectionsList>${refTypes
+        .map((t) => `<CommentsCorrections RefType="${t}"><RefSource>S</RefSource></CommentsCorrections>`)
+        .join('')}</CommentsCorrectionsList></MedlineCitation></PubmedArticle>`;
+    mockClient.efetch.mockResolvedValue(
+      `<PubmedArticleSet>${article('1', 'ExpressionOfConcernIn', 'RetractionIn')}${article('2', 'ExpressionOfConcernIn')}${article('3', 'ErratumIn')}</PubmedArticleSet>`
+    );
+
+    const { code, io } = await run(['metadata', '1', '2', '3']);
+
+    expect(code).toBe(0);
+    expect(io.err).toBe(
+      'pubmed metadata: retracted: 1 (see notices); expression of concern: 2 (see notices)\n'
+    );
+  });
+
+  it('names a retracted full-text article on stderr', async () => {
+    mockClient.efetch.mockResolvedValue(
+      '<pmc-articleset><article><front><article-meta><article-id pub-id-type="pmcid">PMC1</article-id>' +
+        '<related-article related-article-type="retraction-forward" ext-link-type="pmc" xlink:href="PMC2"/>' +
+        '</article-meta></front><body><p>Text.</p></body></article></pmc-articleset>'
+    );
+
+    const { code, io } = await run(['fulltext', 'PMC1']);
+
+    expect(code).toBe(0);
+    expect(io.err).toBe('pubmed fulltext: retracted: PMC1 (see notices)\n');
+  });
+
   it('counts missing PMIDs in the summary written with -o', async () => {
     mockClient.efetch.mockResolvedValue(pubmedXml(['1']));
 

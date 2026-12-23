@@ -91,6 +91,9 @@ export function createServer(client: NcbiClient = new NcbiClient()): McpServer {
       'author_count always gives the full number of authors. ' +
       'Book records such as GeneReviews chapters have empty journal and citation fields ' +
       'and a book object (book title, publisher, editors). ' +
+      'notices, present only when there are any, lists the retractions, expressions of ' +
+      'concern, and corrections published about the article: check it before relying on ' +
+      'the article, and tell the user about a retraction or expression of concern. ' +
       'Requested PMIDs that PubMed does not return are listed in errors.',
     getArticleMetadataSchema,
     async (params) => {
@@ -183,7 +186,12 @@ export function createServer(client: NcbiClient = new NcbiClient()): McpServer {
       '(cells spanning several columns are repeated under each column). ' +
       'Figures and tables that the XML keeps after the body, as in NIH author ' +
       'manuscripts, come at the end of full_text. ' +
+      'Exponents are written with a caret (10^9/L) and superscript citations in ' +
+      'brackets ([12]). ' +
       'references lists the references separately, one formatted string each. ' +
+      'notices, present only when there are any, lists the retractions, expressions of ' +
+      'concern, and corrections that PMC links to the article: tell the user about a ' +
+      'retraction or expression of concern. ' +
       'Full text is available for PMC articles whose publisher allows full-text ' +
       'download; unavailable articles are reported in the errors array. ' +
       'Starting from PMIDs, get_copyright_status returns each pmcid and has_full_text.',

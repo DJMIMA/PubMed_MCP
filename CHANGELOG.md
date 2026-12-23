@@ -7,6 +7,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `get_article_metadata` and `get_full_text_article` (`pubmed metadata` and `pubmed fulltext`) return `notices` for articles that have been retracted, corrected, or given an expression of concern. Each entry has a `type`, the `citation` of the notice, and its PMID or PMCID. The CLI also names retracted articles and those with an expression of concern on stderr.
+
+### Changed
+
+- `search_articles` (`pubmed search`) sorts by relevance when `sort` is not given, so that key papers come first. It used to follow NCBI's default order, which lists recently added articles first. The articles found are the same; use `pub_date` for the newest first.
+- Superscript reference citations in `full_text` are written in brackets: `HLH-94[66]` instead of `HLH-9466`.
+
+### Fixed
+
+- Exponents keep their meaning in titles, abstracts, and full text: `10^9/L` and `mg/m^2` instead of `109/L` and `mg/m2`. Some abstracts still show `109/L` because PubMed's own record has lost the superscript.
+
 ## [1.6.0] - 2026-12-22
 
 ### Added
