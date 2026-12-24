@@ -95,14 +95,13 @@ async function startHttpServer(port: number): Promise<void> {
 // ── Stdio mode (local / Claude Desktop) ───────────────────────────────────
 
 async function startStdioServer(): Promise<void> {
-  const { StdioServerTransport } = await import(
-    '@modelcontextprotocol/sdk/server/stdio.js'
-  );
+  const { serveStdio } = await import('@modelcontextprotocol/server/stdio');
 
-  const server = createServer();
-  const transport = new StdioServerTransport();
-
-  await server.connect(transport);
+  // serveStdio reads the client's first message to choose the protocol
+  // revision (2026-07-28, or 2025-11-25 and earlier), then creates the server.
+  serveStdio(() => createServer(sharedNcbiClient), {
+    onerror: (err) => process.stderr.write(`[stdio] ${String(err)}\n`),
+  });
 
   process.stderr.write('PubMed MCP server running on stdio\n');
 

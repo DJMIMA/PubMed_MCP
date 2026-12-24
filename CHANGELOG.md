@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The server supports MCP protocol revision 2026-07-28 over stdio and HTTP. Clients that use 2025-11-25 or earlier keep working.
+
+### Changed
+
+- Moved to v2 of the MCP TypeScript SDK. Tool names, descriptions, arguments, and results are unchanged. `tools/list` now gives schemas as JSON Schema 2020-12 and leaves out `execution.taskSupport`, and the server declares `tools.listChanged: false`, since its tools never change while it runs.
+- The error for invalid tool arguments no longer starts with `MCP error -32602:` and names the argument first, for example `pmids.0: must be a PMID (digits only)`. Calling a tool that does not exist returns a JSON-RPC error (`-32602`) instead of a tool result with `isError: true`.
+
 ## [1.7.0] - 2026-12-25
 
 ### Added

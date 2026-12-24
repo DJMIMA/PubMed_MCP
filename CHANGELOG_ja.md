@@ -7,6 +7,15 @@
 
 ## [Unreleased]
 
+### 追加
+
+- stdio と HTTP の両方で、MCP プロトコルの 2026-07-28 版に対応しました。2025-11-25 版以前を使うクライアントも引き続き利用できます。
+
+### 変更
+
+- MCP TypeScript SDK を v2 に移行しました。ツールの名前、説明、引数、結果は変わりません。`tools/list` のスキーマは JSON Schema 2020-12 になり、`execution.taskSupport` は含まれなくなりました。また、ツールは実行中に変わらないため、サーバーは `tools.listChanged: false` を宣言します。
+- ツールの引数が不正なときのエラーは、先頭の `MCP error -32602:` がなくなり、`pmids.0: must be a PMID (digits only)` のように引数名が先に来ます。存在しないツールを呼び出すと、`isError: true` のツール結果ではなく JSON-RPC エラー（`-32602`）を返します。
+
 ## [1.7.0] - 2026-12-25
 
 ### 追加
