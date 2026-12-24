@@ -9,15 +9,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- `get_article_metadata` and `get_full_text_article` (`pubmed metadata` and `pubmed fulltext`) return `notices` for articles that have been retracted, corrected, or given an expression of concern. Each entry has a `type`, the `citation` of the notice, and its PMID or PMCID. The CLI also names retracted articles and those with an expression of concern on stderr.
 - The server supports MCP protocol revision 2026-07-28 over stdio and HTTP. Clients that use 2025-11-25 or earlier keep working.
+
+### Changed
+
+- Moved to v2 of the MCP TypeScript SDK. Tool names, descriptions, arguments, and results are unchanged. `tools/list` now gives schemas as JSON Schema 2020-12 and leaves out `execution.taskSupport`, and the server declares `tools.listChanged: false`, since its tools never change while it runs.
+- The error for invalid tool arguments no longer starts with `MCP error -32602:` and names the argument first, for example `pmids.0: must be a PMID (digits only)`. Calling a tool that does not exist returns a JSON-RPC error (`-32602`) instead of a tool result with `isError: true`.
+
+## [1.7.0] - 2026-12-25
+
+### Added
+
+- `get_article_metadata` and `get_full_text_article` (`pubmed metadata` and `pubmed fulltext`) return `notices` for articles that have been retracted, corrected, or given an expression of concern. Each entry has a `type`, the `citation` of the notice, and its PMID or PMCID. The CLI also names retracted articles and those with an expression of concern on stderr.
 
 ### Changed
 
 - `search_articles` (`pubmed search`) sorts by relevance when `sort` is not given, so that key papers come first. It used to follow NCBI's default order, which lists recently added articles first. The articles found are the same; use `pub_date` for the newest first.
 - Superscript reference citations in `full_text` are written in brackets: `HLH-94[66]` instead of `HLH-9466`.
-- Moved to v2 of the MCP TypeScript SDK. Tool names, descriptions, arguments, and results are unchanged. `tools/list` now gives schemas as JSON Schema 2020-12 and leaves out `execution.taskSupport`, and the server declares `tools.listChanged: false`, since its tools never change while it runs.
-- The error for invalid tool arguments no longer starts with `MCP error -32602:` and names the argument first, for example `pmids.0: must be a PMID (digits only)`. Calling a tool that does not exist returns a JSON-RPC error (`-32602`) instead of a tool result with `isError: true`.
 
 ### Fixed
 
@@ -176,7 +184,8 @@ The first release, published to npm as [`@djmima/pubmed-mcp`](https://www.npmjs.
 - The `pubmed` CLI, which runs the same tools from the shell, and an agent skill (`skills/pubmed-cli`)
 - MIT License
 
-[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.4.0...v1.5.0
