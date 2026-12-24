@@ -6,8 +6,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import type { NcbiClient } from '../src/pubmed/client.js';
 import { createServer } from '../src/server.js';
 
@@ -25,6 +24,43 @@ describe('createServer', () => {
     await mcpClient.close();
 
     expect(serverInfo).toEqual({ name: 'pubmed', version });
+  });
+
+  it('lists the seven tools with their descriptions and arguments', async () => {
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await createServer({} as NcbiClient).connect(serverTransport);
+    const mcpClient = new Client({ name: 'test-client', version: '1.0.0' });
+    await mcpClient.connect(clientTransport);
+    const { tools } = await mcpClient.listTools();
+    const capabilities = mcpClient.getServerCapabilities();
+    await mcpClient.close();
+
+    expect(
+      tools.map((tool) => [tool.name, Object.keys(tool.inputSchema.properties ?? {})[0]])
+    ).toEqual([
+      ['search_articles', 'query'],
+      ['get_article_metadata', 'pmids'],
+      ['find_related_articles', 'pmids'],
+      ['lookup_article_by_citation', 'citations'],
+      ['convert_article_ids', 'ids'],
+      ['get_full_text_article', 'pmc_ids'],
+      ['get_copyright_status', 'pmids'],
+    ]);
+    for (const tool of tools) expect(tool.description).toMatch(/\w+ .+\./);
+    // The tool list never changes while the server runs.
+    expect(capabilities).toEqual({ tools: { listChanged: false } });
+  });
+
+  it('answers a call to an unknown tool with an invalid params error', async () => {
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await createServer({} as NcbiClient).connect(serverTransport);
+    const mcpClient = new Client({ name: 'test-client', version: '1.0.0' });
+    await mcpClient.connect(clientTransport);
+
+    await expect(mcpClient.callTool({ name: 'no_such_tool', arguments: {} })).rejects.toMatchObject({
+      code: -32602,
+    });
+    await mcpClient.close();
   });
 
   // HTTP mode relies on this: every per-request server shares one client.

@@ -41,7 +41,7 @@ PubMed_MCP/
 
 - **Runtime:** Node.js (>=22)
 - **Language:** TypeScript (strict mode)
-- **MCP SDK:** `@modelcontextprotocol/sdk`
+- **MCP SDK:** v2 of the TypeScript SDK: `@modelcontextprotocol/server`, `@modelcontextprotocol/node` (Express adapter), and `@modelcontextprotocol/client` (tests only)
 - **Validation:** `zod` (tool argument schemas)
 - **HTTP Client:** `axios`
 - **XML Parsing:** `fast-xml-parser`
@@ -66,10 +66,12 @@ PubMed_MCP/
 MCP tools must be registered with:
 - A unique `name` (snake_case, e.g., `search_articles`)
 - A `description` in plain English that explains what the tool does
-- An input schema written as a Zod raw shape (an object of Zod types, not `z.object(...)`)
+- An input schema, written in `src/tools/` as a Zod raw shape (an object of Zod types) and wrapped in `z.object(...)` when registered
 - A handler function that returns `{ content: [{ type: "text", text: "..." }] }`
 
 Follow the existing registrations in `src/server.ts`; each tool's schema and handler live in `src/tools/<toolName>.ts`.
+
+Start the server with `serveStdio` (stdio) or `createMcpHandler` (HTTP), which answer protocol revision 2026-07-28 as well as 2025-11-25 and earlier. A server connected directly to a transport with `server.connect()` answers only the earlier revisions; tests may do this. HTTP mode sets `maxSubscriptions: 0` to refuse `subscriptions/listen`: the server sends no change notifications, and an open stream would keep a Cloud Run instance running.
 
 The SDK validates arguments against the Zod shape and generates the JSON Schema that `tools/list` returns. After changing a schema or upgrading `zod` or the SDK, compare the `tools/list` output before and after.
 

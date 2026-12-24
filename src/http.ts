@@ -12,7 +12,8 @@
  */
 
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { toNodeHandler } from '@modelcontextprotocol/node';
+import { createMcpHandler } from '@modelcontextprotocol/server';
 import { protectedResourceMetadata, requireAuth } from './auth.js';
 import { createServer } from './server.js';
 import type { NcbiClient } from './pubmed/client.js';
@@ -35,29 +36,27 @@ export function createHttpApp(ncbiClient: NcbiClient): express.Express {
     res.send('ok');
   });
 
-  // MCP Streamable HTTP. The body is parsed only after the token is verified.
-  // SDK v1.x: stateless transports cannot be reused across requests.
-  // A new transport and server instance must be created for every request.
+  // MCP Streamable HTTP. The handler creates a server for each request and
+  // answers both protocol revision 2026-07-28 and the earlier ones, which it
+  // serves without sessions.
+  const mcpHandler = toNodeHandler(
+    createMcpHandler(() => createServer(ncbiClient), {
+      // Refuse subscriptions/listen, the stream on which 2026-07-28 clients
+      // wait for change notifications. This server never sends any, and an open
+      // stream would keep a Cloud Run request, and so an instance, alive.
+      maxSubscriptions: 0,
+      onerror: (err) => process.stderr.write(`[http] ${String(err)}\n`),
+    }),
+  );
+
+  // The body is parsed only after the token is verified.
   app.post('/mcp', requireAuth, express.json(), (req, res) => {
-    const transport = new StreamableHTTPServerTransport({
-      sessionIdGenerator: undefined, // stateless mode
+    mcpHandler(req, res, req.body as unknown).catch((err: unknown) => {
+      process.stderr.write(`[http] handler error: ${String(err)}\n`);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Internal server error' });
+      }
     });
-    const mcpServer = createServer(ncbiClient);
-    res.on('close', () => {
-      // Also closes the transport.
-      mcpServer.close().catch((err: unknown) => {
-        process.stderr.write(`[http] close error: ${String(err)}\n`);
-      });
-    });
-    mcpServer
-      .connect(transport)
-      .then(() => transport.handleRequest(req, res, req.body as unknown))
-      .catch((err) => {
-        process.stderr.write(`[http] handleRequest error: ${String(err)}\n`);
-        if (!res.headersSent) {
-          res.status(500).json({ error: 'Internal server error' });
-        }
-      });
   });
 
   // A stateless server sends no server-initiated messages and has no session,

@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { SignJWT, exportJWK, generateKeyPair, type JWTPayload } from 'jose';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { NcbiClient } from '../src/pubmed/client.js';
 
 const ISSUER = 'https://auth.example.test';
@@ -45,13 +46,18 @@ async function signToken(
   return jwt.sign(privateKey);
 }
 
-function postMcp(body: string, token?: string): Promise<Response> {
+function postMcp(
+  body: string,
+  token?: string,
+  headers: Record<string, string> = {}
+): Promise<Response> {
   return fetch(`${baseUrl}/mcp`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json, text/event-stream',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
     },
     body,
   });
@@ -205,6 +211,80 @@ describe('HTTP mode', () => {
     const text = await res.text();
     expect(text).not.toMatch(/\bat\s.+\.js:\d+/);
     expect(JSON.parse(text)).toEqual({ error: 'request entity too large' });
+  });
+});
+
+describe('HTTP mode protocol revisions', () => {
+  it.each([
+    ['2025-11-25', 'legacy' as const],
+    ['2026-07-28', { pin: '2026-07-28' }],
+  ])('serves a %s client', async (revision, mode) => {
+    mockEsearch.mockResolvedValueOnce({ count: '1', idlist: ['12345'], querytranslation: '' });
+    const client = new Client(
+      { name: 'test-client', version: '1.0.0' },
+      { versionNegotiation: { mode } }
+    );
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+        requestInit: { headers: { Authorization: `Bearer ${await signToken()}` } },
+      })
+    );
+
+    expect(client.getNegotiatedProtocolVersion()).toBe(revision);
+    expect((await client.listTools()).tools).toHaveLength(7);
+    const result = await client.callTool({
+      name: 'search_articles',
+      arguments: { query: 'CRISPR' },
+    });
+    expect(result.isError).toBeFalsy();
+    expect(JSON.stringify(result.content)).toContain('12345');
+    await client.close();
+  });
+
+  // An accepted subscription would hold the request open and keep a Cloud Run
+  // instance running; the SDK does accept them unless told otherwise.
+  it('refuses subscriptions/listen at once instead of holding the stream open', async () => {
+    const res = await postMcp(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'subscriptions/listen',
+        params: {
+          notifications: { toolsListChanged: true },
+          _meta: {
+            'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+            'io.modelcontextprotocol/clientCapabilities': {},
+            'io.modelcontextprotocol/clientInfo': { name: 'test-client', version: '1.0.0' },
+          },
+        },
+      }),
+      await signToken(),
+      { 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'subscriptions/listen' }
+    );
+    expect(await res.json()).toMatchObject({ id: 1, error: { code: -32603 } });
+  });
+
+  it('answers JSON that is not JSON-RPC with a JSON 400', async () => {
+    const res = await postMcp('{"hello":"world"}', await signToken());
+    expect(res.status).toBe(400);
+    expect(await res.json()).toHaveProperty('error');
+  });
+
+  it('answers 415 to a body that is not declared as JSON, without running the tool', async () => {
+    mockEsearch.mockClear();
+    const res = await postMcp(TOOLS_CALL, await signToken(), { 'Content-Type': 'text/plain' });
+    expect(res.status).toBe(415);
+    expect(mockEsearch).not.toHaveBeenCalled();
+  });
+
+  it('sends concurrent requests through the one injected NCBI client', async () => {
+    mockEsearch.mockClear();
+    mockEsearch.mockResolvedValue({ count: '0', idlist: [], querytranslation: '' });
+    const token = await signToken();
+    const responses = await Promise.all([1, 2, 3].map(() => postMcp(TOOLS_CALL, token)));
+    expect(responses.map((res) => res.status)).toEqual([200, 200, 200]);
+    await Promise.all(responses.map((res) => res.text()));
+    expect(mockEsearch).toHaveBeenCalledTimes(3);
   });
 });
 

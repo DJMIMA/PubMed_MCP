@@ -10,11 +10,14 @@
 ### 追加
 
 - `get_article_metadata` と `get_full_text_article`（`pubmed metadata` と `pubmed fulltext`）が、撤回・訂正・懸念表明のある論文で `notices` を返すようになりました。各項目には、種類（`type`）、通知の書誌情報（`citation`）、通知の PMID または PMCID が入ります。CLI は、撤回された論文と懸念表明のある論文を stderr にも表示します。
+- stdio と HTTP の両方で、MCP プロトコルの 2026-07-28 版に対応しました。2025-11-25 版以前を使うクライアントも引き続き利用できます。
 
 ### 変更
 
 - `search_articles`（`pubmed search`）は、`sort` の指定が無いとき関連度順で返すようになりました。主要な論文が先に出ます。これまでは NCBI の既定の順で、最近登録された論文が先に出ていました。見つかる論文は同じです。新しい順にするには `pub_date` を指定してください。
 - `full_text` の上付きの文献番号を角括弧で書くようになりました。これまで `HLH-9466` となっていたものは `HLH-94[66]` になります。
+- MCP TypeScript SDK を v2 に移行しました。ツールの名前、説明、引数、結果は変わりません。`tools/list` のスキーマは JSON Schema 2020-12 になり、`execution.taskSupport` は含まれなくなりました。また、ツールは実行中に変わらないため、サーバーは `tools.listChanged: false` を宣言します。
+- ツールの引数が不正なときのエラーは、先頭の `MCP error -32602:` がなくなり、`pmids.0: must be a PMID (digits only)` のように引数名が先に来ます。存在しないツールを呼び出すと、`isError: true` のツール結果ではなく JSON-RPC エラー（`-32602`）を返します。
 
 ### 修正
 
