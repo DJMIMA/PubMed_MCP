@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-25
+
 ### Added
 
 - `get_article_metadata` and `get_full_text_article` (`pubmed metadata` and `pubmed fulltext`) return `notices` for articles that have been retracted, corrected, or given an expression of concern. Each entry has a `type`, the `citation` of the notice, and its PMID or PMCID. The CLI also names retracted articles and those with an expression of concern on stderr.
@@ -173,7 +175,8 @@ The first release, published to npm as [`@djmima/pubmed-mcp`](https://www.npmjs.
 - The `pubmed` CLI, which runs the same tools from the shell, and an agent skill (`skills/pubmed-cli`)
 - MIT License
 
-[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.4.0...v1.5.0

@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-25
+
 ### 追加
 
 - `get_article_metadata` と `get_full_text_article`（`pubmed metadata` と `pubmed fulltext`）が、撤回・訂正・懸念表明のある論文で `notices` を返すようになりました。各項目には、種類（`type`）、通知の書誌情報（`citation`）、通知の PMID または PMCID が入ります。CLI は、撤回された論文と懸念表明のある論文を stderr にも表示します。
@@ -173,7 +175,8 @@ npm パッケージ [`@djmima/pubmed-mcp`](https://www.npmjs.com/package/@djmima
 - 同じツールをシェルから実行する `pubmed` CLI と、エージェント向けの Skill（`skills/pubmed-cli`）
 - MIT License
 
-[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.4.0...v1.5.0
