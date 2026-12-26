@@ -16,6 +16,12 @@
 - MCP TypeScript SDK を v2 に移行しました。ツールの名前、説明、引数、結果は変わりません。`tools/list` のスキーマは JSON Schema 2020-12 になり、`execution.taskSupport` は含まれなくなりました。また、ツールは実行中に変わらないため、サーバーは `tools.listChanged: false` を宣言します。
 - ツールの引数が不正なときのエラーは、先頭の `MCP error -32602:` がなくなり、`pmids.0: must be a PMID (digits only)` のように引数名が先に来ます。存在しないツールを呼び出すと、`isError: true` のツール結果ではなく JSON-RPC エラー（`-32602`）を返します。
 
+### 修正
+
+- `get_full_text_article`（`pubmed fulltext`）が、`articles` と `errors` を PMCID の入力順で返すようになりました。これまでは NCBI の応答の順だったため、位置で取り出すと別の論文になることがありました。（[#105](https://github.com/DJMIMA/PubMed_MCP/issues/105)）
+- NCBI の応答に PMCID の無い論文があるとき、`get_full_text_article` は位置から ID を推定しなくなりました。残った入力 ID が1つに決まるときだけ補います。（[#105](https://github.com/DJMIMA/PubMed_MCP/issues/105)）
+- `PMC0123` のように先頭にゼロの付いた PMCID を渡したとき、`get_full_text_article` が、取得できた論文を「返されなかった」と報告することがなくなりました。
+
 ## [1.7.0] - 2026-12-25
 
 ### 追加

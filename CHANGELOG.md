@@ -16,6 +16,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Moved to v2 of the MCP TypeScript SDK. Tool names, descriptions, arguments, and results are unchanged. `tools/list` now gives schemas as JSON Schema 2020-12 and leaves out `execution.taskSupport`, and the server declares `tools.listChanged: false`, since its tools never change while it runs.
 - The error for invalid tool arguments no longer starts with `MCP error -32602:` and names the argument first, for example `pmids.0: must be a PMID (digits only)`. Calling a tool that does not exist returns a JSON-RPC error (`-32602`) instead of a tool result with `isError: true`.
 
+### Fixed
+
+- `get_full_text_article` (`pubmed fulltext`) returns `articles` and `errors` in the order of the PMCIDs given. They used to follow the order of NCBI's response, so picking an article by position could give a different one. ([#105](https://github.com/DJMIMA/PubMed_MCP/issues/105))
+- When NCBI returns an article without a PMCID, `get_full_text_article` no longer guesses the ID from its position. It fills in the PMCID only when a single requested ID is left. ([#105](https://github.com/DJMIMA/PubMed_MCP/issues/105))
+- `get_full_text_article` no longer reports an article as missing when its PMCID was given with leading zeros, such as `PMC0123`.
+
 ## [1.7.0] - 2026-12-25
 
 ### Added
