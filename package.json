@@ -1,6 +1,6 @@
 {
   "name": "@djmima/pubmed-mcp",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "MCP server and CLI for searching and reading PubMed and PubMed Central literature",
   "license": "MIT",
   "author": "DJ MIMA",
