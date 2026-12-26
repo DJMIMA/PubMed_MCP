@@ -217,6 +217,8 @@ export function createServer(client: NcbiClient = new NcbiClient()): McpServer {
         'retraction or expression of concern. ' +
         'Full text is available for PMC articles whose publisher allows full-text ' +
         'download; unavailable articles are reported in the errors array. ' +
+        'articles follows the order of pmc_ids but leaves out unavailable ones, so ' +
+        'identify each article by identifiers.pmcid, not by position. ' +
         'Starting from PMIDs, get_copyright_status returns each pmcid and has_full_text.',
       inputSchema: z.object(getFullTextArticleSchema),
     },

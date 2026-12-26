@@ -520,7 +520,9 @@ tables, one table row per line with cells separated by " | ". references lists
 the references separately. Exponents are written as 10^9/L and superscript
 citations as [12]. Retractions, expressions of concern, and corrections are
 listed in notices; the first two are also named on stderr. Articles whose publisher does not allow full-text
-download are listed in errors. Lists longer than ${MAX_FULL_TEXT_IDS} PMCIDs are
+download are listed in errors. articles follows the order of the PMCIDs given
+but leaves those out, so select an article by .identifiers.pmcid, not by
+position. Lists longer than ${MAX_FULL_TEXT_IDS} PMCIDs are
 fetched in batches and merged.
 
 Each article is typically tens of thousands of characters. Save them with -o

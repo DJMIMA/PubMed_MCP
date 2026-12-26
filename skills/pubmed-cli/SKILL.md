@@ -41,7 +41,7 @@ Search results come in order of relevance. Use `--sort pub_date` for the latest 
 - related: `.linksets[].linksetdbs[].links[]`; `citing_pmc_articles` gives PMC IDs without the `PMC` prefix
 - citation: `.citations[]` with `.key` and `.pmid` (`""` when not found)
 - convert: `.records[]` with `.pmid`, `.pmcid`, `.doi`, `."requested-id"`, `.errmsg`
-- fulltext: `.articles[]` with `.identifiers.pmcid`, `.title`, `.full_text` (body only; list items as `- ...` lines; each table row on its own line, cells separated by ` | `; in NIH author manuscripts the figures and tables come after the body text; exponents as `10^9/L`, superscript citations as `[12]`), `.references[]` (one formatted reference each, label first), `.notices[]` (as for metadata, also with `.pmcid`); unavailable IDs in `.errors[]`
+- fulltext: `.articles[]` with `.identifiers.pmcid`, `.title`, `.full_text` (body only; list items as `- ...` lines; each table row on its own line, cells separated by ` | `; in NIH author manuscripts the figures and tables come after the body text; exponents as `10^9/L`, superscript citations as `[12]`), `.references[]` (one formatted reference each, label first), `.notices[]` (as for metadata, also with `.pmcid`); in input order, with unavailable IDs left out and listed in `.errors[]`, so select by `.identifiers.pmcid`, not by position
 - copyright: `.statuses[]` with `.pmid`, `.pmcid`, `.has_full_text`, `.availability` (`open_access`, `author_manuscript`, `pmc_other`, `pmc_web_only`, `not_in_pmc`, `unknown`), `.license` or `.license_text`, `.is_open_access`
 
 ## Recipes
