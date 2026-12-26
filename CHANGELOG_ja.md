@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-26
+
 ### 追加
 
 - stdio と HTTP の両方で、MCP プロトコルの 2026-07-28 版に対応しました。2025-11-25 版以前を使うクライアントも引き続き利用できます。
@@ -190,7 +192,8 @@ npm パッケージ [`@djmima/pubmed-mcp`](https://www.npmjs.com/package/@djmima
 - 同じツールをシェルから実行する `pubmed` CLI と、エージェント向けの Skill（`skills/pubmed-cli`）
 - MIT License
 
-[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/DJMIMA/PubMed_MCP/compare/v1.5.0...v1.5.1
